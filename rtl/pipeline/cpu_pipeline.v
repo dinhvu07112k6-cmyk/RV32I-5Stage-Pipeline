@@ -1,0 +1,143 @@
+// ID6 five-stage CPU. Team implementations supply pipe_if_id,
+// pipeline_execute, pipe_ex_mem, pipe_mem_wb, and pipeline_writeback.
+// The first integration tests use scheduled instructions while hazards are pending.
+module cpu_pipeline (
+    input wire clk, rst,
+    output wire [31:0] pc_F, instr_F,
+    output wire valid_W,
+    output wire [4:0] rd_W,
+    output wire [31:0] write_data_W,
+    output wire wb_write_en
+);
+    wire [31:0] pc_next, target_E;
+    wire redirect_E;
+
+    wire valid_D;
+    wire [31:0] pc_D, instr_D, rs1_value_D, rs2_value_D, imm_D;
+    wire [4:0] rs1_D, rs2_D, rd_D;
+    wire alu_src_D, branch_D, jump_D, mem_read_D, mem_write_D, reg_write_D;
+    wire [3:0] alu_ctrl_D;
+    wire [1:0] result_src_D;
+
+    wire valid_E;
+    wire [31:0] pc_E, rs1_value_E, rs2_value_E, imm_E;
+    wire [4:0] rd_E;
+    wire alu_src_E, branch_E, jump_E, mem_read_E, mem_write_E, reg_write_E;
+    wire [3:0] alu_ctrl_E;
+    wire [1:0] result_src_E;
+    wire [31:0] alu_result_E, store_data_E, pc_plus4_E;
+
+    wire valid_M;
+    wire [31:0] alu_result_M, store_data_M, pc_plus4_M, mem_data_M;
+    wire [4:0] rd_M;
+    wire mem_read_M, mem_write_M, reg_write_M;
+    wire [1:0] result_src_M;
+    wire store_en;
+
+    wire [31:0] alu_result_W, mem_data_W, pc_plus4_W;
+    wire reg_write_W;
+    wire [1:0] result_src_W;
+
+    // IF
+    // EX supplies the target. The PC register handles synchronous reset.
+    assign pc_next = (valid_E && redirect_E) ? target_E : pc_F + 32'd4;
+    pc u_pc (.clk(clk), .rst(rst), .pc_next(pc_next), .pc_out(pc_F));
+    instruction_memory u_imem (.addr(pc_F), .instr(instr_F));
+
+    pipe_if_id u_if_id (
+        .clk(clk), .rst(rst), .valid_F(1'b1), .pc_F(pc_F), .instr_F(instr_F),
+        .valid_D(valid_D), .pc_D(pc_D), .instr_D(instr_D)
+    );
+
+    // ID
+    assign rs1_D = instr_D[19:15];
+    assign rs2_D = instr_D[24:20];
+    assign rd_D = instr_D[11:7];
+
+    // Decode the instruction held by IF/ID using the V1 control codes.
+    wire decoded_alu_src, decoded_branch, decoded_jump;
+    wire decoded_mem_read, decoded_mem_write, decoded_reg_write;
+    wire [3:0] decoded_alu_ctrl;
+    wire [1:0] decoded_result_src;
+
+    control_unit u_control (
+        .opcode(instr_D[6:0]), .funct3(instr_D[14:12]), .funct7(instr_D[31:25]),
+        .alu_src(decoded_alu_src), .alu_ctrl(decoded_alu_ctrl),
+        .branch(decoded_branch), .jump(decoded_jump),
+        .mem_read(decoded_mem_read), .mem_write(decoded_mem_write),
+        .reg_write(decoded_reg_write), .result_src(decoded_result_src)
+    );
+    assign alu_src_D = valid_D && decoded_alu_src;
+    assign branch_D = valid_D && decoded_branch;
+    assign jump_D = valid_D && decoded_jump;
+    assign mem_read_D = valid_D && decoded_mem_read;
+    assign mem_write_D = valid_D && decoded_mem_write;
+    assign reg_write_D = valid_D && decoded_reg_write;
+    assign alu_ctrl_D = valid_D ? decoded_alu_ctrl : 4'd0;
+    assign result_src_D = valid_D ? decoded_result_src : 2'd0;
+    register_file u_rf (
+        .clk(clk), .rst(rst), .rs1(rs1_D), .rs2(rs2_D), .rd(rd_W),
+        .write_data(write_data_W), .reg_write(wb_write_en),
+        .read_data1(rs1_value_D), .read_data2(rs2_value_D)
+    );
+    imm_generator u_imm (.instr(instr_D), .imm_ext(imm_D));
+
+    pipe_id_ex u_id_ex (
+        .clk(clk), .rst(rst), .valid_D(valid_D),
+        .pc_D(pc_D), .rs1_value_D(rs1_value_D), .rs2_value_D(rs2_value_D),
+        .imm_D(imm_D), .rd_D(rd_D),
+        .alu_src_D(alu_src_D), .branch_D(branch_D), .jump_D(jump_D),
+        .mem_read_D(mem_read_D), .mem_write_D(mem_write_D), .reg_write_D(reg_write_D),
+        .alu_ctrl_D(alu_ctrl_D), .result_src_D(result_src_D),
+        .valid_E(valid_E), .pc_E(pc_E), .rs1_value_E(rs1_value_E),
+        .rs2_value_E(rs2_value_E), .imm_E(imm_E), .rd_E(rd_E),
+        .alu_src_E(alu_src_E), .branch_E(branch_E), .jump_E(jump_E),
+        .mem_read_E(mem_read_E), .mem_write_E(mem_write_E), .reg_write_E(reg_write_E),
+        .alu_ctrl_E(alu_ctrl_E), .result_src_E(result_src_E)
+    );
+
+    // EX
+    pipeline_execute u_execute (
+        .valid_E(valid_E), .pc_E(pc_E), .rs1_value_E(rs1_value_E),
+        .rs2_value_E(rs2_value_E), .imm_E(imm_E),
+        .alu_src_E(alu_src_E), .alu_ctrl_E(alu_ctrl_E),
+        .branch_E(branch_E), .jump_E(jump_E),
+        .alu_result_E(alu_result_E), .store_data_E(store_data_E),
+        .pc_plus4_E(pc_plus4_E), .target_E(target_E), .redirect_E(redirect_E)
+    );
+
+    pipe_ex_mem u_ex_mem (
+        .clk(clk), .rst(rst),
+        .valid_E(valid_E), .alu_result_E(alu_result_E), .store_data_E(store_data_E),
+        .pc_plus4_E(pc_plus4_E), .rd_E(rd_E), .mem_read_E(mem_read_E),
+        .mem_write_E(mem_write_E), .reg_write_E(reg_write_E), .result_src_E(result_src_E),
+        .valid_M(valid_M), .alu_result_M(alu_result_M), .store_data_M(store_data_M),
+        .pc_plus4_M(pc_plus4_M), .rd_M(rd_M), .mem_read_M(mem_read_M),
+        .mem_write_M(mem_write_M), .reg_write_M(reg_write_M), .result_src_M(result_src_M)
+    );
+
+    // MEM. RAM retains content on reset, but receives no store during reset.
+    assign store_en = !rst && valid_M && mem_write_M;
+    data_memory u_dmem (
+        .clk(clk), .addr(alu_result_M), .write_data(store_data_M),
+        .mem_read(!rst && valid_M && mem_read_M), .mem_write(store_en),
+        .read_data(mem_data_M)
+    );
+
+    pipe_mem_wb u_mem_wb (
+        .clk(clk), .rst(rst), .valid_M(valid_M),
+        .alu_result_M(alu_result_M), .mem_data_M(mem_data_M), .pc_plus4_M(pc_plus4_M),
+        .rd_M(rd_M), .reg_write_M(reg_write_M), .result_src_M(result_src_M),
+        .valid_W(valid_W), .alu_result_W(alu_result_W), .mem_data_W(mem_data_W),
+        .pc_plus4_W(pc_plus4_W), .rd_W(rd_W), .reg_write_W(reg_write_W),
+        .result_src_W(result_src_W)
+    );
+
+    // WB feeds the Register File back in ID.
+    pipeline_writeback u_writeback (
+        .rst(rst), .valid_W(valid_W), .rd_W(rd_W), .reg_write_W(reg_write_W),
+        .result_src_W(result_src_W), .alu_result_W(alu_result_W),
+        .mem_data_W(mem_data_W), .pc_plus4_W(pc_plus4_W),
+        .write_data_W(write_data_W), .wb_write_en(wb_write_en)
+    );
+endmodule

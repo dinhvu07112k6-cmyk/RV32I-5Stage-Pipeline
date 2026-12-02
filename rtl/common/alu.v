@@ -1,8 +1,3 @@
-// ============================================================================
-// Module: ALU (Arithmetic Logic Unit)
-// Phụ trách: Trần Quốc Hùng
-// Mô tả: Thực hiện các phép toán số học và logic cho CPU RV32I
-// ============================================================================
 
 module alu (
     input  [3:0]  alu_ctrl,    // Mã điều khiển phép toán từ Control Unit

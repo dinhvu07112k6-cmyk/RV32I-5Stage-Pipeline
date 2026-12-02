@@ -1,8 +1,3 @@
-// ============================================================================
-// Module: Immediate Generator
-// Phụ trách: Trần Quốc Hùng
-// Mô tả: Trích xuất và mở rộng dấu Immediate từ mã lệnh 32-bit
-// ============================================================================
 
 module imm_generator (
     input  [31:0] instr,      // Mã lệnh 32-bit từ Instruction Memory

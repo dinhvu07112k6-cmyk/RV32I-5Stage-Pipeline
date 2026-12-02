@@ -1,0 +1,26 @@
+// Chương trình: hazard.hex - CỐ Ý KHÔNG sắp lịch, dùng để ghi nhận hành vi hazard hiện tại
+// CPU chưa có forwarding và flush: lệnh đọc sớm thấy giá trị cũ, 2 lệnh sau BEQ/JAL rẽ vẫn chạy.
+// Dừng tại halt (0x50).
+00500093 // 0x0000: addi x1, x0, 5   ; x1 = 5
+00108113 // 0x0004: addi x2, x1, 1   ; cách 1 lệnh: đọc x1 cũ = 0 -> x2 = 1
+00108193 // 0x0008: addi x3, x1, 1   ; cách 2 lệnh: đọc x1 cũ -> x3 = 1
+00108213 // 0x000c: addi x4, x1, 1   ; cách 3 lệnh: đọc x1 cũ -> x4 = 1
+00108293 // 0x0010: addi x5, x1, 1   ; cách 4 lệnh: đọc x1 mới -> x5 = 6
+0100006f // 0x0014: jal  x0, target   ; nhảy tới target
+00100313 // 0x0018: addi x6, x0, 1   ; khe 1 sau JAL: vẫn chạy (chưa flush) -> x6 = 1
+00100393 // 0x001c: addi x7, x0, 1   ; khe 2 sau JAL: vẫn chạy (chưa flush) -> x7 = 1
+00100413 // 0x0020: addi x8, x0, 1   ; không được lấy lệnh -> x8 = 0
+00102023 // 0x0024: target: sw   x1, 0(x0)   ; RAM[0] = 5
+00002503 // 0x0028: lw   x10, 0(x0)   ; SW ngay trước LW cùng địa chỉ: đọc đúng 5
+00050593 // 0x002c: addi x11, x10, 0   ; cách LW 1 lệnh: đọc x10 cũ -> x11 = 0
+00000013 // 0x0030: nop
+00000013 // 0x0034: nop
+00050613 // 0x0038: addi x12, x10, 0   ; cách LW 4 lệnh: x12 = 5
+00000863 // 0x003c: beq  x0, x0, skip   ; BEQ rẽ
+00100693 // 0x0040: addi x13, x0, 1   ; khe 1 sau BEQ: vẫn chạy -> x13 = 1
+00100713 // 0x0044: addi x14, x0, 1   ; khe 2 sau BEQ: vẫn chạy -> x14 = 1
+00100793 // 0x0048: addi x15, x0, 1   ; không được lấy lệnh -> x15 = 0
+00000013 // 0x004c: skip: nop
+00000063 // 0x0050: halt: beq  x0, x0, halt   ; dừng: tự lặp
+00000013 // 0x0054: nop
+00000013 // 0x0058: nop

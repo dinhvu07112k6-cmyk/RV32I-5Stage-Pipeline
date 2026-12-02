@@ -1,0 +1,36 @@
+// Chương trình: fibonacci.hex - ghi 10 số Fibonacci 0,1,1,2,3,5,8,13,21,34 vào RAM[0..36]
+// Đã sắp lịch cho pipeline (NOP thay cho forwarding và flush). Dừng tại halt (0x7C).
+00000093 // 0x0000: addi x1, x0, 0   ; a = F(0)
+00100113 // 0x0004: addi x2, x0, 1   ; b = F(1)
+00000293 // 0x0008: addi x5, x0, 0   ; con trỏ RAM
+02800213 // 0x000c: addi x4, x0, 40   ; địa chỉ kết thúc = 10 số x 4 byte
+00000013 // 0x0010: nop
+00000013 // 0x0014: nop
+0012a023 // 0x0018: sw   x1, 0(x5)   ; RAM[0] = F(0)
+0022a223 // 0x001c: sw   x2, 4(x5)   ; RAM[4] = F(1)
+00828293 // 0x0020: addi x5, x5, 8   ; con trỏ = 8
+00000013 // 0x0024: nop
+00000013 // 0x0028: nop
+00000013 // 0x002c: nop
+002083b3 // 0x0030: loop: add  x7, x1, x2   ; F(n) = a + b
+002000b3 // 0x0034: add  x1, x0, x2   ; a = b
+00000013 // 0x0038: nop
+00000013 // 0x003c: nop
+00700133 // 0x0040: add  x2, x0, x7   ; b = F(n)
+0072a023 // 0x0044: sw   x7, 0(x5)   ; RAM[con trỏ] = F(n)
+00428293 // 0x0048: addi x5, x5, 4   ; con trỏ += 4
+00000013 // 0x004c: nop
+00000013 // 0x0050: nop
+00000013 // 0x0054: nop
+00428c63 // 0x0058: beq  x5, x4, done   ; đủ 10 số thì thoát
+00000013 // 0x005c: nop
+00000013 // 0x0060: nop
+fcdff06f // 0x0064: jal  x0, loop
+00000013 // 0x0068: nop
+00000013 // 0x006c: nop
+ffc2a403 // 0x0070: done: lw   x8, -4(x5)   ; x8 = F(9) = 34 đọc lại từ RAM[36]
+01402483 // 0x0074: lw   x9, 20(x0)   ; x9 = F(5) = 5 đọc lại từ RAM[20]
+00000013 // 0x0078: nop
+00000063 // 0x007c: halt: beq  x0, x0, halt   ; dừng: tự lặp
+00000013 // 0x0080: nop
+00000013 // 0x0084: nop

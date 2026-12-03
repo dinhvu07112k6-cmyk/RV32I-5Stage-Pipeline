@@ -2,16 +2,17 @@
 #
 #   ./simulation/run_pipeline.ps1                          # chạy cả 3 nhóm
 #   ./simulation/run_pipeline.ps1 -Groups system           # một hoặc vài nhóm: verification, integration, system
-#   ./simulation/run_pipeline.ps1 -Vcd -Groups system      # ghi dạng sóng vào simulation/vcd/
-#   ./simulation/run_pipeline.ps1 -Trace -Groups system    # in từng lần ghi về Register File
+#   ./simulation/run_pipeline.ps1 -Vcd -Groups verification  # verification cũng ghi dạng sóng
 #   ./simulation/run_pipeline.ps1 -IcarusBin C:/iverilog/bin
 #
-# Một testbench PASS khi vvp thoát bình thường và log có "RESULT: PASS".
+# verification: testbench tự kiểm tra, PASS khi vvp thoát bình thường và log có "RESULT: PASS".
+# integration, system: testbench chỉ tạo dạng sóng, luôn ghi simulation/vcd/<tên>.vcd;
+#   script báo OK nếu biên dịch và chạy được. Mở sóng bằng GTKWave rồi so với giá trị
+#   mong đợi ghi ở đầu mỗi file testbench.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường.
 param(
     [string[]]$Groups = @('verification', 'integration', 'system'),
     [switch]$Vcd,
-    [switch]$Trace,
     [string]$IcarusBin = "$env:LOCALAPPDATA/Programs/IcarusVerilog/bin"
 )
 $ErrorActionPreference = 'Stop'
@@ -34,8 +35,7 @@ try {
 
     $defines = @()
     if ($Vcd) { $defines += '-DVCD'; New-Item -ItemType Directory -Force simulation/vcd | Out-Null }
-    if ($Trace) { $defines += '-DTRACE' }
-    New-Item -ItemType Directory -Force simulation/build, simulation/logs | Out-Null
+    New-Item -ItemType Directory -Force simulation/build, simulation/logs, simulation/vcd | Out-Null
 
     $rtl = @(Get-ChildItem rtl/common/*.v, rtl/pipeline/*.v |
              ForEach-Object { Resolve-Path -LiteralPath $_.FullName -Relative })
@@ -65,6 +65,9 @@ try {
             $line = ($result | Where-Object { "$_" -like 'RESULT:*' } | Select-Object -First 1)
             if ($runExit -eq 0 -and "$line" -like 'RESULT: PASS*') {
                 Write-Output ("  {0,-32} {1}" -f $top, $line)
+                $pass++
+            } elseif ($runExit -eq 0 -and $group -ne 'verification') {
+                Write-Output ("  {0,-32} OK -> simulation/vcd/{1}.vcd" -f $top, $top)
                 $pass++
             } else {
                 Write-Output ("  {0,-32} FAIL (xem {1})" -f $top, $log)

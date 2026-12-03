@@ -3,7 +3,7 @@
 // Kiểm thử độc lập ALU (rtl/common/alu.v).
 // - Trường hợp biên của 8 phép toán V1 và cờ zero.
 // - Mã alu_ctrl không hỗ trợ (8..15) cho kết quả 0.
-// - 4000 vector ngẫu nhiên so với mô hình tham chiếu.
+// - 800 vector ngẫu nhiên (100 cho mỗi phép toán) so với mô hình tham chiếu.
 module tb_alu_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).
@@ -50,7 +50,7 @@ module tb_alu_full;
         end
     endtask
 
-    // ---------------- Mô hình tham chiếu ----------------
+    // ---------------- Hàm hỗ trợ chạy kiểm thử random ----------------
     function [31:0] ref_alu(input [3:0] c, input [31:0] a, input [31:0] b);
         case (c)
             4'd0: ref_alu = a + b;
@@ -70,8 +70,8 @@ module tb_alu_full;
         begin
             alu_ctrl = c; src_a = a; src_b = b;
             #1;
-            check(name, alu_result, expected);
-            check({name, " zero"}, zero, expected == 32'd0);
+            check(name, alu_result, expected); // Kiểm tra xem nó có bằng kết quả mong đợi không
+            check({name, " zero"}, zero, expected == 32'd0); // Kiểm tra cờ zero bật có đúng không
         end
     endtask
 

@@ -3,10 +3,12 @@
 #
 #   ./simulation/run_pipeline.sh                  # chạy cả 3 nhóm
 #   ./simulation/run_pipeline.sh system           # chỉ một nhóm: verification | integration | system
-#   ./simulation/run_pipeline.sh --vcd system     # ghi dạng sóng vào simulation/vcd/
-#   ./simulation/run_pipeline.sh --trace system   # in từng lần ghi về Register File (kiểm thử hệ thống)
+#   ./simulation/run_pipeline.sh --vcd verification   # verification cũng ghi dạng sóng
 #
-# Một testbench PASS khi vvp thoát bình thường và log có "RESULT: PASS".
+# verification: testbench tự kiểm tra, PASS khi vvp thoát bình thường và log có "RESULT: PASS".
+# integration, system: testbench chỉ tạo dạng sóng, luôn ghi simulation/vcd/<tên>.vcd;
+#   script báo OK nếu biên dịch và chạy được. Mở sóng: gtkwave simulation/vcd/<tên>.vcd
+#   rồi so với giá trị mong đợi ghi ở đầu mỗi file testbench.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường
 # (chương trình ngắn hơn 256 ô nhớ).
 
@@ -18,7 +20,6 @@ GROUPS_TO_RUN=()
 for arg in "$@"; do
     case "$arg" in
         --vcd)   DEFINES+=(-DVCD); mkdir -p simulation/vcd ;;
-        --trace) DEFINES+=(-DTRACE) ;;
         verification|integration|system) GROUPS_TO_RUN+=("$arg") ;;
         *) echo "Tham số không hợp lệ: $arg"; exit 2 ;;
     esac
@@ -26,7 +27,7 @@ done
 [ ${#GROUPS_TO_RUN[@]} -eq 0 ] && GROUPS_TO_RUN=(verification integration system)
 
 RTL_FILES=(rtl/common/*.v rtl/pipeline/*.v)
-mkdir -p simulation/build simulation/logs
+mkdir -p simulation/build simulation/logs simulation/vcd
 
 pass=0
 fail=0
@@ -51,6 +52,9 @@ for group in "${GROUPS_TO_RUN[@]}"; do
         result=$(grep -m1 '^RESULT:' "$log")
         if [ $status -eq 0 ] && [[ "$result" == "RESULT: PASS"* ]]; then
             echo "PASS ${result#RESULT: PASS $top }"
+            pass=$((pass + 1))
+        elif [ $status -eq 0 ] && [ "$group" != verification ]; then
+            echo "OK -> simulation/vcd/$top.vcd"
             pass=$((pass + 1))
         else
             echo "FAIL (xem $log)"

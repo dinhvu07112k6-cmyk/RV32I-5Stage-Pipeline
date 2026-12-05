@@ -5,6 +5,22 @@
 //                  mem_read, mem_write, reg_write, result_src}
 // - Reset đồng bộ, giữ giữa chu kỳ, walking one, lệnh SW/LW/JAL thật,
 //   300 chu kỳ ngẫu nhiên, reset giữa lúc chạy.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_pipe_ex_mem_full (716 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 716, kết thúc ở 4146 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            clk, rst, in_vec, out_vec.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "chot tai canh len", "giu giua chu ky"
+//         -> EX/MEM không chốt ở cạnh lên, hoặc đổi giữa chu kỳ.
+//     "walking one"
+//         -> nối nhầm một bit (107 bit): so thực tế với mong đợi để thấy bit nào.
+//     "reset ...", "... chua co canh len"
+//         -> reset không đồng bộ hoặc không xóa hết.
 module tb_pipe_ex_mem_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

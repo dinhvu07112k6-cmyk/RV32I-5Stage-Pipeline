@@ -4,6 +4,30 @@
 // - Trường hợp biên của 8 phép toán V1 và cờ zero.
 // - Mã alu_ctrl không hỗ trợ (8..15) cho kết quả 0.
 // - 800 vector ngẫu nhiên (100 cho mỗi phép toán) so với mô hình tham chiếu.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_alu_full (1660 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 1660, kết thúc ở 830 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            alu_ctrl, src_a, src_b, alu_result, zero.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "ADD tran ...", "SUB tran ..."
+//         -> cộng/trừ không quay vòng 32 bit đúng.
+//     "SLT -1 < 1", "SLT min < max"
+//         -> SLT so sánh không dấu (phải có dấu).
+//     "SLL dung b[4:0]...", "SRL dung b[4:0]..."
+//         -> dịch theo cả 32 bit src_b thay vì 5 bit thấp.
+//     "SRL logic"
+//         -> dịch số học (chép bit dấu) thay vì dịch logic.
+//     "ma khong ho tro"
+//         -> alu_ctrl 8..15 không trả về 0 (thiếu nhánh default).
+//     "... zero"
+//         -> cờ zero không bằng (alu_result == 0).
+//     "ngau nhien"
+//         -> sai ở một phép: đọc ctrl= trong dòng FAIL để biết phép nào.
 module tb_alu_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

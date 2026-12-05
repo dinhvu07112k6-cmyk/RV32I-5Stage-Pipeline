@@ -6,6 +6,30 @@
 // - Địa chỉ lệch hàng hoặc vượt dung lượng: đọc ra 0, bỏ qua ghi.
 // - Ghi rồi đọc ở chu kỳ kế tiếp (SW ngay trước LW trong pipeline) thấy dữ liệu mới.
 // - 1000 thao tác ngẫu nhiên so với mảng tham chiếu.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_data_memory_full (2032 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 2032, kết thúc ở 11236 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            clk, mem_read, mem_write, addr, write_data, read_data.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "khoi tao bang 0"
+//         -> RAM không khởi tạo 0.
+//     "mem_read = 0 xuat 0"
+//         -> read_data không bị chặn khi mem_read = 0.
+//     "truoc canh len doc gia tri cu"
+//         -> ghi không đồng bộ (dữ liệu đổi ngay, không chờ cạnh lên).
+//     "sau canh len doc gia tri moi"
+//         -> SW ngay trước LW không thấy dữ liệu mới.
+//     "ghi o dau/ke/cuoi"
+//         -> đổi địa chỉ byte sang chỉ số ô sai (addr[31:2]).
+//     "ghi sai dia chi khong lam hong o hop le"
+//         -> địa chỉ lệch hàng hoặc vượt dung lượng vẫn ghi vào một ô.
+//     "ngau nhien doc", "sau chuoi ngau nhien"
+//         -> sai khi đọc/ghi xen kẽ: đọc addr= trong dòng FAIL.
 module tb_data_memory_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

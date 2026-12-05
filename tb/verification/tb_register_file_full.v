@@ -6,6 +6,30 @@
 // - Ghi chỉ có hiệu lực sau cạnh lên (không đọc xuyên giá trị đang ghi).
 //   Đây là lý do pipeline cần cách 3 lệnh giữa lệnh ghi và lệnh đọc.
 // - 1000 thao tác ngẫu nhiên so với mảng tham chiếu.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_register_file_full (2264 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 2264, kết thúc ở 10832 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            clk, rst, reg_write, rd, write_data, rs1, rs2, read_data1, read_data2.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "sau reset tat ca bang 0", "reset lan hai"
+//         -> reset không xóa đủ 32 thanh ghi.
+//     "ghi du x1..x31"
+//         -> ghi nhầm thanh ghi (giải mã rd sai).
+//     "x0 ..."
+//         -> x0 ghi được hoặc đọc ra khác 0.
+//     "reg_write = 0 giu gia tri"
+//         -> vẫn ghi khi reg_write = 0.
+//     "cung chu ky: ... thay gia tri cu"
+//         -> đọc xuyên giá trị đang ghi (thiết kế này phải thấy giá trị cũ trước cạnh lên).
+//     "sau canh len: ..."
+//         -> ghi không có hiệu lực sau cạnh lên.
+//     "ngau nhien cong 1/2"
+//         -> lỗi chỉ ở một cổng đọc: nối rs1/rs2 hoặc read_data1/2 nhầm.
 module tb_register_file_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

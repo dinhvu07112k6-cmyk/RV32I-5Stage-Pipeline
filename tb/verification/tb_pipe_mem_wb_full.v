@@ -4,6 +4,22 @@
 // Vector 105 bit: {valid, reg_write, alu_result, mem_data, pc_plus4, rd, result_src}
 // - Reset đồng bộ, giữ giữa chu kỳ, walking one, lệnh ADD/LW/JAL thật,
 //   300 chu kỳ ngẫu nhiên, reset giữa lúc chạy.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_pipe_mem_wb_full (714 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 714, kết thúc ở 4126 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            clk, rst, in_vec, out_vec.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "chot tai canh len", "giu giua chu ky"
+//         -> MEM/WB không chốt ở cạnh lên, hoặc đổi giữa chu kỳ.
+//     "walking one"
+//         -> nối nhầm một bit (105 bit): so thực tế với mong đợi để thấy bit nào.
+//     "reset ...", "... chua co canh len"
+//         -> reset không đồng bộ hoặc không xóa hết.
 module tb_pipe_mem_wb_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

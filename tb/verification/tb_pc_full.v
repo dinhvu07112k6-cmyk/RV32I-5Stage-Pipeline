@@ -4,6 +4,24 @@
 // - Reset đồng bộ mức 1: PC về 0 tại cạnh lên, không đổi giữa chu kỳ.
 // - PC chỉ cập nhật tại cạnh lên, giữ nguyên khi pc_next đổi giữa chu kỳ.
 // - Reset được ưu tiên hơn pc_next; chạy chuỗi PC + 4 và giá trị ngẫu nhiên.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_pc_full (97 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 97, kết thúc ở 746 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            clk, rst, pc_next, pc_out.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "reset chua co canh len", "nha reset chua co canh len"
+//         -> reset không đồng bộ (PC đổi ngay, không chờ cạnh lên).
+//     "giu gia tri giua chu ky"
+//         -> PC đổi giữa chu kỳ theo pc_next (không phải thanh ghi).
+//     "reset uu tien hon pc_next"
+//         -> xét pc_next trước rst.
+//     "PC + 4", "nap pc_next"
+//         -> không chốt đúng pc_next ở cạnh lên.
 module tb_pc_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

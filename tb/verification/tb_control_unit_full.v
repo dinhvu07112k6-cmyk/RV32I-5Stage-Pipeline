@@ -5,6 +5,27 @@
 // - Lệnh I-type, LW, SW, BEQ, JAL phải bỏ qua funct7 (đó là bit immediate).
 // - Quét toàn bộ 128 opcode x 8 funct3 x 6 funct7: lệnh không hỗ trợ không được
 //   ghi thanh ghi, đọc/ghi bộ nhớ, rẽ nhánh hoặc nhảy.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_control_unit_full (6174 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 6174, kết thúc ở 6174 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.act, check.exp (Hex);
+//            opcode, funct3, funct7, actual, expected.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "ADD", "SUB", ..., "JAL"
+//         -> bảng giải mã sai ở lệnh đó; so từng bit theo thứ tự
+//            {reg_write, alu_src, alu_ctrl[3:0], mem_read, mem_write, result_src[1:0], branch, jump}.
+//     "... offset am", "ADDI imm am"
+//         -> Control Unit xét funct7 cho lệnh I/S/B/J (funct7 ở đó là bit imm).
+//     "SRA", "MUL", "LB", "SB" ...
+//         -> lệnh ngoài V1 không bị chặn (giải mã nhầm thành lệnh gần giống).
+//     "quet: lenh khong ho tro"
+//         -> có tổ hợp opcode/funct lạ vẫn bật ghi, đọc/ghi RAM, rẽ nhánh hoặc nhảy.
+//     "quet: lenh ho tro"
+//         -> lệnh V1 giải mã sai với một giá trị funct7 nào đó.
 module tb_control_unit_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

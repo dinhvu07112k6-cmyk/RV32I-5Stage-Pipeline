@@ -4,6 +4,28 @@
 // - Mã lệnh thật (I, S, B, J) với immediate dương, âm, lớn nhất, nhỏ nhất.
 // - Lệnh không dùng immediate (R-type, opcode khác) cho 0.
 // - 2000 mã lệnh ngẫu nhiên so với mô hình tham chiếu theo đặc tả RV32I.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_imm_generator_full (2025 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 2025, kết thúc ở 2025 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            instr, imm_ext.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "ADDI x2,x0,-3", "... = -2048"
+//         -> không mở rộng dấu (ra 0x00000FFD thay vì 0xFFFFFFFD).
+//     "SW ..."
+//         -> không ghép hai mảnh imm [31:25] và [11:7].
+//     "BEQ ..."
+//         -> sai thứ tự bit B-type {[31], [7], [30:25], [11:8], 0}.
+//     "JAL ..."
+//         -> sai thứ tự bit J-type {[31], [19:12], [20], [30:21], 0}.
+//     "R-type ...", "LUI", "JALR"
+//         -> lệnh không dùng imm không trả về 0.
+//     "ngau nhien"
+//         -> đọc instr= trong dòng FAIL, xem opcode (7 bit thấp) để biết khuôn nào sai.
 module tb_imm_generator_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

@@ -5,6 +5,25 @@
 // - Quét đủ tổ hợp rst x valid x reg_write x rd (0, 1, 15, 31) x result_src:
 //   wb_write_en = !rst && valid && reg_write && rd != 0 && result_src != 11.
 // - 500 vector dữ liệu ngẫu nhiên.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_pipeline_writeback_full (1261 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 1261, kết thúc ở 632 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            rst, valid_W, reg_write_W, rd_W, result_src_W, alu_result_W, mem_data_W,
+//            pc_plus4_W, write_data_W, wb_write_en.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "ALU (R/I-type)", "du lieu LW", "PC+4 cua JAL"
+//         -> result_src chọn nhầm nguồn (00 ALU, 01 LW, 10 PC + 4).
+//     "ma 11 xuat 0", "ma 11 chan ghi"
+//         -> result_src = 11 không xuất 0 hoặc vẫn ghi.
+//     "quet wb_write_en", "ngau nhien wb_write_en"
+//         -> thiếu một điều kiện trong
+//            wb_write_en = !rst && valid && reg_write && rd != 0 && result_src != 11;
+//            đọc rst= v= rw= rd= src= trong dòng FAIL để biết điều kiện nào.
 module tb_pipeline_writeback_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

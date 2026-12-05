@@ -5,6 +5,26 @@
 // - Đọc tổ hợp đúng ô theo địa chỉ byte; truy cập không tuần tự.
 // - Địa chỉ lệch hàng hoặc vượt dung lượng trả về NOP (cả với depth nhỏ).
 // - Nạp chương trình pipeline bằng $readmemh như testbench hệ thống.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_instruction_memory_full (527 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 527, kết thúc ở 528 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            addr, instr, instr_small.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "mac dinh NOP"
+//         -> ô chưa nạp không phải 0x00000013.
+//     "doc du 256 o", "nhay toi ..."
+//         -> đổi địa chỉ byte sang chỉ số ô sai (phải bỏ 2 bit thấp: addr[31:2]).
+//     "lech hang ...", "vuot dung luong", "dia chi 0x..."
+//         -> địa chỉ không hợp lệ không trả về NOP.
+//     "depth=4 ..."
+//         -> kiểm tra giới hạn dùng số cố định 256 thay vì tham số depth.
+//     "readmemh ..."
+//         -> file .hex không đọc được hoặc nạp lệch ô.
 module tb_instruction_memory_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

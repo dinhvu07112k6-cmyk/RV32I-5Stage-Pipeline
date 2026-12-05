@@ -3,6 +3,22 @@
 // Kiểm thử độc lập MUX 2:1 32 bit (rtl/common/mux2_1.v).
 // - sel = 0 chọn in0, sel = 1 chọn in1, mọi bit đi đúng vị trí.
 // - 500 vector ngẫu nhiên.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_mux2_1_full (569 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 569, kết thúc ở 570 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            sel, in0, in1, out.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "sel=0 chon in0", "sel=1 chon in1"
+//         -> đảo ngược hai ngõ vào.
+//     "walking one/zero ..."
+//         -> nối nhầm hoặc đảo vị trí một bit (so thực tế với mong đợi để thấy bit nào).
+//     "in1 doi khi sel=0"
+//         -> out bị ảnh hưởng bởi ngõ vào không được chọn.
 module tb_mux2_1_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

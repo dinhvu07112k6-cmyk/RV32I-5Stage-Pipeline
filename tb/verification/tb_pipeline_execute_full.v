@@ -6,6 +6,33 @@
 // - redirect_E: bảng chân lý đủ 16 tổ hợp valid/branch/jump/(rs1 == rs2).
 // - Lệnh thật ADD, ADDI, LW, SW, BEQ (rẽ/không rẽ), JAL.
 // - 3000 vector ngẫu nhiên so với mô hình tham chiếu.
+//
+// Đọc kết quả (ĐÚNG / SAI):
+//   ĐÚNG: log có dòng "RESULT: PASS tb_pipeline_execute_full (15071 kiểm tra)".
+//     Sóng (chạy --vcd): fail_count luôn = 0, pass_count tăng dần tới 15071, kết thúc ở 3635 ns.
+//   Kéo vào: pass_count, fail_count (Decimal); check.name (ASCII: tên trường hợp đang kiểm);
+//            check.actual, check.expected (Hex);
+//            valid_E, alu_src_E, branch_E, jump_E, alu_ctrl_E, pc_E, rs1_value_E,
+//            rs2_value_E, imm_E, alu_result_E, store_data_E, pc_plus4_E, target_E, redirect_E.
+//   SAI: log in "FAIL [t=...] <tên>: thực tế=..., mong đợi=..." (tối đa 30 dòng), cuối cùng
+//     "RESULT: FAIL". Trên sóng, đặt marker tại t trong dòng FAIL (chỗ fail_count tăng),
+//     đọc check.name và các tín hiệu vào/ra ngay tại đó. Tra theo tên trường hợp:
+//     "ngau nhien alu"
+//         -> alu_src chọn nhầm (src= trong dòng FAIL), hoặc ALU sai.
+//     "ngau nhien store"
+//         -> store_data_E lấy nhầm rs1 hoặc imm (phải là rs2).
+//     "ngau nhien pc+4"
+//         -> pc_plus4_E không bằng pc_E + 4.
+//     "ngau nhien target"
+//         -> target_E không bằng pc_E + imm (dùng PC + 4 hoặc rs1).
+//     "bang chan ly redirect", "ngau nhien redirect"
+//         -> điều kiện nhảy sai: phải là valid && (jump || (branch && rs1 == rs2)).
+//     "BEQ dung rs1 == rs2 du ctrl = ADD"
+//         -> BEQ dựa vào cờ zero của ALU thay vì so sánh rs1 == rs2.
+//     "o trong khong re"
+//         -> thiếu điều kiện valid_E khi nhảy.
+//     "ma ALU khong ho tro"
+//         -> alu_ctrl 8..15 không cho kết quả 0.
 module tb_pipeline_execute_full;
 
     // Ghi dạng sóng khi chạy script với --vcd (biên dịch với -DVCD).

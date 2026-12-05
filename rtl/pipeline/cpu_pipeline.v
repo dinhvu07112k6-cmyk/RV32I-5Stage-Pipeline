@@ -1,6 +1,10 @@
 // ID6 five-stage CPU. Team implementations supply pipe_if_id,
 // pipeline_execute, pipe_ex_mem, pipe_mem_wb, and pipeline_writeback.
-// The first integration tests use scheduled instructions while hazards are pending.
+// Xử lý hazard bằng 3 module:
+// - forwarding_unit:     data hazard, chuyển tiếp MEM -> EX, WB -> EX, WB -> ID.
+// - load_use_stall_unit: load-use hazard, dừng IF, ID 1 chu kỳ và chèn ô trống vào EX.
+// - control_flush_unit:  control hazard, xóa 2 lệnh lấy nhầm khi BEQ nhảy hoặc JAL.
+// Chương trình không cần chèn NOP nữa.
 module cpu_pipeline (
     input wire clk, rst,
     output wire [31:0] pc_F, instr_F,
@@ -9,11 +13,13 @@ module cpu_pipeline (
     output wire [31:0] write_data_W,
     output wire wb_write_en
 );
-    wire [31:0] pc_next, target_E;
+    reg  [31:0] pc_next;
+    wire [31:0] target_E;
     wire redirect_E;
 
     wire valid_D;
     wire [31:0] pc_D, instr_D, rs1_value_D, rs2_value_D, imm_D;
+    wire [31:0] rf_rs1_value_D, rf_rs2_value_D;
     wire [4:0] rs1_D, rs2_D, rd_D;
     wire alu_src_D, branch_D, jump_D, mem_read_D, mem_write_D, reg_write_D;
     wire [3:0] alu_ctrl_D;
@@ -21,7 +27,7 @@ module cpu_pipeline (
 
     wire valid_E;
     wire [31:0] pc_E, rs1_value_E, rs2_value_E, imm_E;
-    wire [4:0] rd_E;
+    wire [4:0] rs1_E, rs2_E, rd_E;
     wire alu_src_E, branch_E, jump_E, mem_read_E, mem_write_E, reg_write_E;
     wire [3:0] alu_ctrl_E;
     wire [1:0] result_src_E;
@@ -38,14 +44,31 @@ module cpu_pipeline (
     wire reg_write_W;
     wire [1:0] result_src_W;
 
+    // Tín hiệu hazard
+    wire lw_stall, stall_F, stall_D;      // load-use: giữ IF, ID
+    wire flush_D;                         // nhảy: xóa IF/ID
+    wire flush_E_load, flush_E_branch;    // hai lý do xóa ID/EX
+    wire flush_E;                         // xóa ID/EX khi có một trong hai lý do
+    wire [1:0] forward_a_E, forward_b_E;  // nguồn chuyển tiếp của rs1, rs2 ở EX
+    wire [31:0] rs1_fwd_E, rs2_fwd_E;     // rs1, rs2 đã chuyển tiếp
+
     // IF
-    // EX supplies the target. The PC register handles synchronous reset.
-    assign pc_next = (valid_E && redirect_E) ? target_E : pc_F + 32'd4;
+    // Chọn PC kế tiếp. stall_F và redirect_E không cùng bật:
+    // stall_F do LW ở EX, redirect_E do BEQ hoặc JAL ở EX.
+    always @(*) begin
+        if (stall_F)
+            pc_next = pc_F;              // load-use: giữ PC, lấy lại lệnh cũ
+        else if (redirect_E)
+            pc_next = target_E;          // nhảy: lấy lệnh ở địa chỉ đích
+        else
+            pc_next = pc_F + 32'd4;      // bình thường
+    end
     pc u_pc (.clk(clk), .rst(rst), .pc_next(pc_next), .pc_out(pc_F));
     instruction_memory u_imem (.addr(pc_F), .instr(instr_F));
 
     pipe_if_id u_if_id (
-        .clk(clk), .rst(rst), .valid_F(1'b1), .pc_F(pc_F), .instr_F(instr_F),
+        .clk(clk), .rst(rst), .stall_D(stall_D), .flush_D(flush_D),
+        .valid_F(1'b1), .pc_F(pc_F), .instr_F(instr_F),
         .valid_D(valid_D), .pc_D(pc_D), .instr_D(instr_D)
     );
 
@@ -75,31 +98,34 @@ module cpu_pipeline (
     assign reg_write_D = valid_D && decoded_reg_write;
     assign alu_ctrl_D = valid_D ? decoded_alu_ctrl : 4'd0;
     assign result_src_D = valid_D ? decoded_result_src : 2'd0;
+
+    // Register File đọc ra rf_rs*_value_D; forwarding_unit (phần B) sửa thành rs*_value_D.
     register_file u_rf (
         .clk(clk), .rst(rst), .rs1(rs1_D), .rs2(rs2_D), .rd(rd_W),
         .write_data(write_data_W), .reg_write(wb_write_en),
-        .read_data1(rs1_value_D), .read_data2(rs2_value_D)
+        .read_data1(rf_rs1_value_D), .read_data2(rf_rs2_value_D)
     );
     imm_generator u_imm (.instr(instr_D), .imm_ext(imm_D));
 
     pipe_id_ex u_id_ex (
-        .clk(clk), .rst(rst), .valid_D(valid_D),
+        .clk(clk), .rst(rst), .flush_E(flush_E), .valid_D(valid_D),
         .pc_D(pc_D), .rs1_value_D(rs1_value_D), .rs2_value_D(rs2_value_D),
-        .imm_D(imm_D), .rd_D(rd_D),
+        .imm_D(imm_D), .rs1_D(rs1_D), .rs2_D(rs2_D), .rd_D(rd_D),
         .alu_src_D(alu_src_D), .branch_D(branch_D), .jump_D(jump_D),
         .mem_read_D(mem_read_D), .mem_write_D(mem_write_D), .reg_write_D(reg_write_D),
         .alu_ctrl_D(alu_ctrl_D), .result_src_D(result_src_D),
         .valid_E(valid_E), .pc_E(pc_E), .rs1_value_E(rs1_value_E),
-        .rs2_value_E(rs2_value_E), .imm_E(imm_E), .rd_E(rd_E),
+        .rs2_value_E(rs2_value_E), .imm_E(imm_E),
+        .rs1_E(rs1_E), .rs2_E(rs2_E), .rd_E(rd_E),
         .alu_src_E(alu_src_E), .branch_E(branch_E), .jump_E(jump_E),
         .mem_read_E(mem_read_E), .mem_write_E(mem_write_E), .reg_write_E(reg_write_E),
         .alu_ctrl_E(alu_ctrl_E), .result_src_E(result_src_E)
     );
 
-    // EX
+    // EX: rs1, rs2 đi vào pipeline_execute là giá trị đã chuyển tiếp.
     pipeline_execute u_execute (
-        .valid_E(valid_E), .pc_E(pc_E), .rs1_value_E(rs1_value_E),
-        .rs2_value_E(rs2_value_E), .imm_E(imm_E),
+        .valid_E(valid_E), .pc_E(pc_E), .rs1_value_E(rs1_fwd_E),
+        .rs2_value_E(rs2_fwd_E), .imm_E(imm_E),
         .alu_src_E(alu_src_E), .alu_ctrl_E(alu_ctrl_E),
         .branch_E(branch_E), .jump_E(jump_E),
         .alu_result_E(alu_result_E), .store_data_E(store_data_E),
@@ -140,4 +166,35 @@ module cpu_pipeline (
         .mem_data_W(mem_data_W), .pc_plus4_W(pc_plus4_W),
         .write_data_W(write_data_W), .wb_write_en(wb_write_en)
     );
+
+    // ======================== XỬ LÝ HAZARD ========================
+
+    // Data hazard: forwarding.
+    forwarding_unit u_forward (
+        .rs1_E(rs1_E), .rs2_E(rs2_E),
+        .rs1_value_E(rs1_value_E), .rs2_value_E(rs2_value_E),
+        .valid_M(valid_M), .reg_write_M(reg_write_M), .rd_M(rd_M),
+        .result_src_M(result_src_M), .alu_result_M(alu_result_M), .pc_plus4_M(pc_plus4_M),
+        .wb_write_en(wb_write_en), .rd_W(rd_W), .write_data_W(write_data_W),
+        .rs1_D(rs1_D), .rs2_D(rs2_D),
+        .rf_rs1_value_D(rf_rs1_value_D), .rf_rs2_value_D(rf_rs2_value_D),
+        .forward_a_E(forward_a_E), .forward_b_E(forward_b_E),
+        .rs1_fwd_E(rs1_fwd_E), .rs2_fwd_E(rs2_fwd_E),
+        .rs1_value_D(rs1_value_D), .rs2_value_D(rs2_value_D)
+    );
+
+    // Load-use hazard: stall.
+    load_use_stall_unit u_stall (
+        .valid_E(valid_E), .mem_read_E(mem_read_E), .rd_E(rd_E),
+        .valid_D(valid_D), .rs1_D(rs1_D), .rs2_D(rs2_D),
+        .lw_stall(lw_stall), .stall_F(stall_F), .stall_D(stall_D), .flush_E(flush_E_load)
+    );
+
+    // Control hazard: flush.
+    control_flush_unit u_flush (
+        .redirect_E(redirect_E), .flush_D(flush_D), .flush_E(flush_E_branch)
+    );
+
+    // ID/EX bị xóa khi load-use (chèn ô trống) hoặc khi nhảy (lệnh lấy nhầm).
+    assign flush_E = flush_E_load || flush_E_branch;
 endmodule

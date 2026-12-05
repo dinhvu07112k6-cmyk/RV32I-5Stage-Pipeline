@@ -1,3 +1,4 @@
 # Ignore simulation outputs
 *.out
 *.vcd
+*.log

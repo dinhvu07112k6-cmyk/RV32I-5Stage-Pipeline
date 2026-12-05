@@ -1,19 +1,21 @@
 # Chạy kiểm thử CPU RV32I 5 tầng pipeline (Windows PowerShell).
 #
-#   ./simulation/run_pipeline.ps1                          # chạy cả 3 nhóm
-#   ./simulation/run_pipeline.ps1 -Groups system           # một hoặc vài nhóm: verification, integration, system
+#   ./simulation/run_pipeline.ps1                          # chạy cả 4 nhóm
+#   ./simulation/run_pipeline.ps1 -Groups unit,system      # một hoặc vài nhóm: unit, verification, integration, system
 #   ./simulation/run_pipeline.ps1 -Vcd -Groups verification  # verification cũng ghi dạng sóng
-#   ./simulation/run_pipeline.ps1 -IcarusBin C:/iverilog/bin
+#   ./simulation/run_pipeline.ps1 -IcarusBin C:/iverilog/bin [-IcarusLib C:/iverilog/lib/ivl]
 #
-# verification: testbench tự kiểm tra, PASS khi vvp thoát bình thường và log có "RESULT: PASS".
-# integration, system: testbench chỉ tạo dạng sóng, luôn ghi simulation/vcd/<tên>.vcd;
-#   script báo OK nếu biên dịch và chạy được. Mở sóng bằng GTKWave rồi so với giá trị
-#   mong đợi ghi ở đầu mỗi file testbench.
+# Một testbench FAIL khi biên dịch lỗi, vvp thoát khác 0 ($fatal), hoặc log có dòng
+#   "[FAIL]", "FAIL:", "RESULT: FAIL", "TESTS FAILED".
+# verification: phải có thêm dòng "RESULT: PASS".
+# unit, integration, system: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
+#   được báo OK. Mở sóng bằng GTKWave rồi so với giá trị mong đợi ghi ở đầu file testbench.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường.
 param(
-    [string[]]$Groups = @('verification', 'integration', 'system'),
+    [string[]]$Groups = @('unit', 'verification', 'integration', 'system'),
     [switch]$Vcd,
-    [string]$IcarusBin = "$env:LOCALAPPDATA/Programs/IcarusVerilog/bin"
+    [string]$IcarusBin = "$env:LOCALAPPDATA/Programs/IcarusVerilog/bin",
+    [string]$IcarusLib
 )
 $ErrorActionPreference = 'Stop'
 # Icarus in ra UTF-8; nếu không đặt, Windows PowerShell giải mã bằng code page OEM.
@@ -23,22 +25,37 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $OutputEncoding = $utf8
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
+$originalPath = $env:PATH
 Push-Location $repoRoot
 try {
     $compiler = Join-Path $IcarusBin 'iverilog.exe'
     $runtime = Join-Path $IcarusBin 'vvp.exe'
     if (!(Test-Path $compiler)) {
-        $found = Get-Command iverilog -ErrorAction SilentlyContinue
-        if ($found) { $compiler = $found.Source; $runtime = (Get-Command vvp).Source }
-        else { throw "Khong tim thay Icarus: $compiler. Truyen -IcarusBin de chon thu muc bin." }
+        $found = Get-Command iverilog -CommandType Application -ErrorAction SilentlyContinue
+        if ($found) {
+            $compiler = $found.Source
+            $runtime = (Get-Command vvp -CommandType Application).Source
+        } else { throw "Khong tim thay Icarus: $compiler. Truyen -IcarusBin de chon thu muc bin." }
+    }
+    # vvp cần thấy các DLL nằm cạnh nó.
+    $env:PATH = (Split-Path $compiler -Parent) + [IO.Path]::PathSeparator + $originalPath
+
+    $compileOptions = @()
+    $runtimeOptions = @()
+    if ($IcarusLib) {
+        $library = (Resolve-Path -LiteralPath $IcarusLib).Path
+        $compileOptions = @('-B', $library)
+        $runtimeOptions = @('-M-', '-M', $library)
     }
 
     $defines = @()
-    if ($Vcd) { $defines += '-DVCD'; New-Item -ItemType Directory -Force simulation/vcd | Out-Null }
+    $plusargs = @()
+    if ($Vcd) { $defines += '-DVCD'; $plusargs += '+vcd' }
     New-Item -ItemType Directory -Force simulation/build, simulation/logs, simulation/vcd | Out-Null
 
     $rtl = @(Get-ChildItem rtl/common/*.v, rtl/pipeline/*.v |
              ForEach-Object { Resolve-Path -LiteralPath $_.FullName -Relative })
+    $failPattern = '^(\[FAIL\]|FAIL:|RESULT: FAIL|FATAL)|TESTS FAILED'
     $pass = 0
     $failed = @()
 
@@ -52,26 +69,34 @@ try {
             $out = "simulation/build/$top.out"
             $log = "simulation/logs/$top.log"
             $testPath = Resolve-Path -LiteralPath $test.FullName -Relative
-            $compileOutput = @(& $compiler -g2012 @defines -s $top -o $out @rtl $testPath 2>&1)
+            $compileOutput = @(& $compiler @compileOptions -g2012 @defines -s $top -o $out @rtl $testPath 2>&1)
             if ($LASTEXITCODE -ne 0) {
                 $compileOutput | Set-Content -Encoding UTF8 $log
                 Write-Output ("  {0,-32} COMPILE FAIL (xem {1})" -f $top, $log)
                 $failed += $top
                 continue
             }
-            $result = @(& $runtime -n $out 2>&1)
+            $result = @(& $runtime @runtimeOptions -n $out @plusargs 2>&1 | ForEach-Object { "$_" })
             $runExit = $LASTEXITCODE
             ($compileOutput + $result) | Set-Content -Encoding UTF8 $log
-            $line = ($result | Where-Object { "$_" -like 'RESULT:*' } | Select-Object -First 1)
-            if ($runExit -eq 0 -and "$line" -like 'RESULT: PASS*') {
-                Write-Output ("  {0,-32} {1}" -f $top, $line)
-                $pass++
-            } elseif ($runExit -eq 0 -and $group -ne 'verification') {
-                Write-Output ("  {0,-32} OK -> simulation/vcd/{1}.vcd" -f $top, $top)
-                $pass++
-            } else {
+            $failLine = $result | Where-Object { $_ -match $failPattern } | Select-Object -First 1
+            $resultLine = $result | Where-Object { $_ -like 'RESULT: PASS*' } | Select-Object -First 1
+            $passLine = $result | Where-Object { $_ -match '^PASS|PASSED' } | Select-Object -Last 1
+            if ($runExit -ne 0 -or $failLine) {
                 Write-Output ("  {0,-32} FAIL (xem {1})" -f $top, $log)
                 $failed += $top
+            } elseif ($resultLine) {
+                Write-Output ("  {0,-32} {1}" -f $top, $resultLine)
+                $pass++
+            } elseif ($group -eq 'verification') {
+                Write-Output ("  {0,-32} FAIL: thieu dong RESULT (xem {1})" -f $top, $log)
+                $failed += $top
+            } elseif ($passLine) {
+                Write-Output ("  {0,-32} {1}" -f $top, $passLine.Trim())
+                $pass++
+            } else {
+                Write-Output ("  {0,-32} OK (chi tao dang song)" -f $top)
+                $pass++
             }
         }
     }
@@ -81,4 +106,7 @@ try {
         Write-Output ("  Loi: " + ($failed -join ', '))
         exit 1
     }
-} finally { Pop-Location }
+} finally {
+    $env:PATH = $originalPath
+    Pop-Location
+}

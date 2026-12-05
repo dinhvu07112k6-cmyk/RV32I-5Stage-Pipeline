@@ -1,23 +1,25 @@
 `timescale 1ns/1ps
 
 // Hệ thống: HAZARD. Chạy programs/pipeline/hazard.hex (CỐ Ý không chèn NOP) trên cpu_pipeline.
-// Xem: simulation/vcd/tb_cpu_pipeline_hazard.vcd (dut.u_rf.registers[...], dut.u_dmem.memory[...]).
-// pc_F dừng ở halt 0x50. So sánh giá trị trên sóng với 2 cột:
+// Xem: simulation/vcd/tb_cpu_pipeline_hazard.vcd (dut.u_rf.registers[...], dut.u_dmem.memory[...],
+// dut.stall_F, dut.redirect_E, dut.forward_a_E, dut.forward_b_E).
+// pc_F tới halt 0x50 sau 19 chu kỳ. Mong đợi (đúng ISA):
 //
-//   Trường hợp                  Thanh ghi    Hiện tại  Đúng ISA  Cần thêm
-//   ghi x1 = 5                  x1           5         5
-//   đọc x1 cách 1-3 lệnh        x2, x3, x4   1         6         forwarding
-//   đọc x1 cách 4 lệnh          x5           6         6
-//   2 lệnh ngay sau JAL         x6, x7       1         0         flush
-//   lệnh thứ 3 sau JAL          x8           0         0
-//   LW ngay sau SW (RAM[0] = 5) x10          5         5
-//   load-use cách 1 lệnh        x11          0         5         stall
-//   load-use cách 4 lệnh        x12          5         5
-//   2 lệnh ngay sau BEQ rẽ      x13, x14     1         0         flush
-//   lệnh thứ 3 sau BEQ          x15          0         0
+//   Trường hợp                  Thanh ghi    Mong đợi  Nếu thiếu  Xử lý bởi
+//   ghi x1 = 5                  x1           5
+//   đọc x1 cách 1 lệnh          x2           6         1          forwarding MEM -> EX (forward_a_E = 10)
+//   đọc x1 cách 2 lệnh          x3           6         1          forwarding WB -> EX (forward_a_E = 01)
+//   đọc x1 cách 3 lệnh          x4           6         1          forwarding WB -> ID
+//   đọc x1 cách 4 lệnh          x5           6
+//   2 lệnh ngay sau JAL         x6, x7       0         1          flush (redirect_E = 1)
+//   lệnh thứ 3 sau JAL          x8           0
+//   LW ngay sau SW (RAM[0] = 5) x10          5
+//   load-use cách 1 lệnh        x11          5         0          stall 1 chu kỳ (stall_F = 1) rồi WB -> EX
+//   load-use cách 4 lệnh        x12          5
+//   2 lệnh ngay sau BEQ rẽ      x13, x14     0         1          flush (redirect_E = 1)
+//   lệnh thứ 3 sau BEQ          x15          0
 //
-// CPU hiện chưa có forwarding/stall/flush nên khớp cột "Hiện tại".
-// Khi nhóm làm xong phần xử lý hazard, mọi thanh ghi phải khớp cột "Đúng ISA".
+// Các thanh ghi còn lại = 0. Trước halt: stall_F lên 1 đúng 1 lần, redirect_E lên 1 hai lần (JAL, BEQ).
 module tb_cpu_pipeline_hazard;
     reg clk = 0, rst = 1;
     cpu_pipeline dut (.clk(clk), .rst(rst));

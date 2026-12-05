@@ -1,0 +1,3 @@
+VCD info: dumpfile simulation/tb_pipe_if_id.vcd opened for output.
+PASS: pipe_if_id
+tb/unit/tb_pipe_if_id.v:106: $finish called at 106000 (1ps)

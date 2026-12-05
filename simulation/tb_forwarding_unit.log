@@ -1,0 +1,40 @@
+==================================================
+   KIEM THU FORWARDING_UNIT (DATA HAZARD)
+==================================================
+[PASS] 1. Khong hazard: forward_a = 00
+[PASS] 1. Khong hazard: forward_b = 00
+[PASS] 1. Khong hazard: rs1 lay tu ID/EX
+[PASS] 1. Khong hazard: rs2 lay tu ID/EX
+[PASS] 2. MEM ghi rs1: forward_a = 10
+[PASS] 2. MEM ghi rs1: rs1 = ket qua o MEM
+[PASS] 2. MEM ghi rs1: rs2 khong doi
+[PASS] 3. MEM ghi rs2: forward_b = 10
+[PASS] 3. MEM ghi rs2: rs2 = ket qua o MEM
+[PASS] 4. WB ghi rs1: forward_a = 01
+[PASS] 4. WB ghi rs1: rs1 = write_data_W
+[PASS] 5. WB ghi rs2: forward_b = 01
+[PASS] 5. WB ghi rs2: rs2 = write_data_W
+[PASS] 6. MEM va WB cung ghi rs1: uu tien MEM
+[PASS] 6. MEM va WB cung ghi rs1: rs1 = MEM
+[PASS] 7. rs1 = rs2 = rd_M: forward_a = 10
+[PASS] 7. rs1 = rs2 = rd_M: forward_b = 10
+[PASS] 8. rd_M = x0: khong chuyen tiep
+[PASS] 9. MEM khong ghi thanh ghi: 00
+[PASS] 10. O trong o MEM: 00
+[PASS] 11. LW o MEM: khong lay tu MEM
+[PASS] 12. LW o MEM, WB ghi rs1: lay WB
+[PASS] 12. LW o MEM, WB ghi rs1: rs1 = WB
+[PASS] 13. JAL o MEM: forward_a = 10
+[PASS] 13. JAL o MEM: rs1 = PC + 4
+[PASS] 14. WB khong ghi: 00
+[PASS] 15. ID: rs1 lay tu Register File
+[PASS] 15. ID: rs2 lay tu Register File
+[PASS] 16. WB ghi rs1 cua ID: rs1 = write_data_W
+[PASS] 16. WB ghi rs1 cua ID: rs2 khong doi
+[PASS] 17. WB ghi rs2 cua ID: rs2 = write_data_W
+[PASS] 18. WB khong ghi: rs1 lay Register File
+[PASS] 19. Reserved result source: no MEM forwarding
+==================================================
+   TONG KET FORWARDING_UNIT_TB: 33 PASSED, 0 FAILED
+==================================================
+tb/unit/tb_forwarding_unit.v:175: $finish called at 19000 (1ps)

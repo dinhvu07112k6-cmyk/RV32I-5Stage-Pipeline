@@ -1,0 +1,2 @@
+PASS tb_pipe_id_ex
+tb/unit/tb_pipe_id_ex.v:106: $finish called at 46000 (1ps)

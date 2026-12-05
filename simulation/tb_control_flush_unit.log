@@ -1,0 +1,22 @@
+==================================================
+   KIEM THU CONTROL_FLUSH_UNIT (CONTROL HAZARD)
+==================================================
+[PASS] 1. Khong nhay: flush_D = 0
+[PASS] 1. Khong nhay: flush_E = 0
+[PASS] 2. Co nhay: flush_D = 1
+[PASS] 2. Co nhay: flush_E = 1
+[PASS] P2. Sau canh 1: ADD (lay nham) o ID
+[PASS] P2. BEQ nhay: flush_D = 1
+[PASS] P2. BEQ nhay: flush_E = 1
+[PASS] P2. Sau canh 2: ID la o trong (SUB bi xoa)
+[PASS] P2. Sau canh 2: ma lenh o ID = 0
+[PASS] P2. Sau canh 2: EX la o trong (ADD bi xoa)
+[PASS] P2. Sau canh 2: ADD khong con ghi x3
+[PASS] P2. Sau canh 3: OR (lenh dung) vao ID
+[PASS] P2. Sau canh 3: PC o ID = 0x0C
+[PASS] P2. Sau canh 3: ma lenh o ID = OR
+[PASS] P2. Sau canh 3: EX van la o trong
+==================================================
+   TONG KET CONTROL_FLUSH_UNIT_TB: 15 PASSED, 0 FAILED
+==================================================
+tb/unit/tb_control_flush_unit.v:141: $finish called at 36000 (1ps)

@@ -1,0 +1,2 @@
+PASS: pipe_mem_wb
+tb/unit/tb_pipe_mem_wb.v:76: $finish called at 36000 (1ps)

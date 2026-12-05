@@ -2,6 +2,9 @@
 module tb_pipe_id_ex;
     reg clk = 0;
     reg rst = 1;
+    reg flush_E = 0;
+    reg [4:0] rs1_D = 0, rs2_D = 0;
+    wire [4:0] rs1_E, rs2_E;
     always #5 clk = ~clk;
     wire valid_D;
     wire [31:0] pc_D;
@@ -39,6 +42,8 @@ module tb_pipe_id_ex;
 
     pipe_id_ex dut (
         .clk(clk), .rst(rst),
+        .flush_E(flush_E),
+        .rs1_D(rs1_D), .rs2_D(rs2_D), .rs1_E(rs1_E), .rs2_E(rs2_E),
         .valid_D(valid_D),
         .pc_D(pc_D),
         .rs1_value_D(rs1_value_D),
@@ -74,17 +79,29 @@ module tb_pipe_id_ex;
         @(posedge clk); #1;
         if (execute_slot !== '0) $fatal(1, "ID/EX reset");
         @(negedge clk); rst = 0;
+        rs1_D = 5'd3; rs2_D = 5'd7;
         decode_slot = {1'b1, 32'h10, 32'd0, 32'h12345678, 32'd5, 5'd1,
                        1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b1, 4'd0, 2'b00};
         #1;
         if (execute_slot !== '0) $fatal(1, "Changed without posedge");
         @(posedge clk); #1;
         if (execute_slot !== decode_slot) $fatal(1, "ADDI slot did not travel together");
+        if (rs1_E !== 5'd3 || rs2_E !== 5'd7) $fatal(1, "Source indices did not travel with data");
         @(negedge clk);
         decode_slot = ~decode_slot;
         @(posedge clk); #1;
         if (execute_slot !== decode_slot || valid_E !== 1'b0)
             $fatal(1, "Back-to-back capture / invalid slot");
+        @(negedge clk); flush_E = 1;
+        #1;
+        if (execute_slot !== decode_slot) $fatal(1, "Flush changed state before edge");
+        @(posedge clk); #1;
+        if (execute_slot !== '0 || rs1_E !== 0 || rs2_E !== 0)
+            $fatal(1, "Flush must clear the complete ID/EX payload");
+        @(negedge clk); flush_E = 0;
+        @(posedge clk); #1;
+        if (execute_slot !== decode_slot || rs1_E !== rs1_D || rs2_E !== rs2_D)
+            $fatal(1, "Capture after flush");
         $display("PASS tb_pipe_id_ex");
         $finish;
     end

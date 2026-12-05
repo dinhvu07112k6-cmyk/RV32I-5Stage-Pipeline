@@ -9,6 +9,7 @@ module tb_pipeline_pc;
     reg ex_valid = 0;
     reg ex_branch = 0;
     reg ex_jump = 0;
+    reg hold_pc = 0;
     reg [31:0] ex_pc = 0;
     reg [31:0] ex_imm = 0;
     reg [31:0] ex_rs1 = 0;
@@ -49,6 +50,9 @@ module tb_pipeline_pc;
         force dut.imm_E = ex_imm;
         force dut.rs1_value_E = ex_rs1;
         force dut.rs2_value_E = ex_rs2;
+        force dut.rs1_E = 5'd0;
+        force dut.rs2_E = 5'd0;
+        force dut.stall_F = hold_pc;
         if ($test$plusargs("vcd")) begin
             $dumpfile("simulation/pipeline_pc.vcd");
             $dumpvars(0, tb_pipeline_pc);
@@ -59,8 +63,12 @@ module tb_pipeline_pc;
         check_next(4, "sequential fetch");
         check_next(8, "second sequential fetch");
 
+        @(negedge clk); hold_pc = 1;
+        check_next(8, "stall holds PC");
+        check_next(8, "stall holds PC for another cycle");
+
         @(negedge clk);
-        ex_valid = 1; ex_branch = 1;
+        hold_pc = 0; ex_valid = 1; ex_branch = 1;
         ex_pc = 32'd100; ex_imm = 32'd16;
         ex_rs1 = 32'd7; ex_rs2 = 32'd7;
         #1;
@@ -86,7 +94,11 @@ module tb_pipeline_pc;
         ex_pc = 32'd100; ex_imm = -32'd20;
         check_next(80, "JAL backward");
 
-        @(negedge clk); ex_valid = 0;
+        @(negedge clk); hold_pc = 1;
+        ex_pc = 32'd100; ex_imm = -32'd20;
+        check_next(80, "redirect has priority over stall");
+
+        @(negedge clk); hold_pc = 0; ex_valid = 0;
         #1;
         if (dut.redirect_E !== 1'b0) $fatal(1, "Invalid EX must not redirect");
         check_next(84, "invalid jump ignored");

@@ -1,0 +1,24 @@
+==================================================
+   KIEM THU LOAD_USE_STALL_UNIT (LOAD-USE HAZARD)
+==================================================
+[PASS] 1. LW ghi x5, ID doc x5 (rs1): stall
+[PASS] 2. LW ghi x5, ID doc x5 (rs2): stall
+[PASS] 3. ID khong doc x5: khong stall
+[PASS] 4. EX la ADD, khong phai LW: khong stall
+[PASS] 5. LW ghi x0: khong stall
+[PASS] 6. O trong o EX: khong stall
+[PASS] 7. O trong o ID: khong stall
+[PASS] P2. Sau canh 1: LW o EX
+[PASS] P2. Sau canh 1: ADD o ID
+[PASS] P2. LW o EX, ADD o ID doc x5: lw_stall = 1
+[PASS] P2. Sau canh 2: ADD van o ID (giu IF/ID)
+[PASS] P2. Sau canh 2: PC o ID van la 0x4
+[PASS] P2. Sau canh 2: EX la o trong (xoa ID/EX)
+[PASS] P2. Sau canh 2: o trong khong ghi thanh ghi
+[PASS] P2. Sau canh 2: het stall (EX la o trong)
+[PASS] P2. Sau canh 3: ADD vao EX
+[PASS] P2. Sau canh 3: SUB vao ID
+==================================================
+   TONG KET LOAD_USE_STALL_UNIT_TB: 17 PASSED, 0 FAILED
+==================================================
+tb/unit/tb_load_use_stall_unit.v:168: $finish called at 46000 (1ps)

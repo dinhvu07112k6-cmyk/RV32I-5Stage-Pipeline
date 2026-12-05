@@ -3,6 +3,8 @@
 module tb_pipe_if_id;
     reg clk = 0;
     reg rst = 1;
+    reg stall_D = 0;
+    reg flush_D = 0;
     reg valid_F = 1;
     reg [31:0] pc_F = 32'h00000000;
     reg [31:0] instr_F = 32'h00500093; // addi x1, x0, 5
@@ -12,6 +14,7 @@ module tb_pipe_if_id;
 
     pipe_if_id dut (
         .clk(clk), .rst(rst),
+        .stall_D(stall_D), .flush_D(flush_D),
         .valid_F(valid_F), .pc_F(pc_F), .instr_F(instr_F),
         .valid_D(valid_D), .pc_D(pc_D), .instr_D(instr_D)
     );
@@ -77,10 +80,25 @@ module tb_pipe_if_id;
         @(posedge clk);
         check_outputs(inputs_F);
 
+        // Stall giữ cả valid, PC và mã lệnh dù đầu vào đã đổi.
+        @(negedge clk);
+        stall_D = 1;
+        pc_F = 32'h20; instr_F = 32'h00000013;
+        @(posedge clk);
+        check_outputs({1'b1, 32'h55555555, 32'haaaaaaaa});
+
+        // Flush thắng stall, đưa lệnh sai luồng về ô trống.
+        @(negedge clk); flush_D = 1;
+        @(posedge clk); check_outputs(65'd0);
+        @(negedge clk); flush_D = 0;
+        @(posedge clk); check_outputs(65'd0);
+        @(negedge clk); stall_D = 0;
+        @(posedge clk); check_outputs(inputs_F);
+
         // Bật reset giữa chu kỳ: đầu ra giữ giá trị cũ, tới cạnh lên mới về 0.
         @(negedge clk);
         rst = 1;
-        check_outputs({1'b1, 32'h55555555, 32'haaaaaaaa});
+        check_outputs(inputs_F);
         @(posedge clk);
         check_outputs(65'b0);
 

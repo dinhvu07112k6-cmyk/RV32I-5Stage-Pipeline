@@ -1,5 +1,17 @@
 # Hướng dẫn sử dụng và chạy kiểm thử CPU V1
 
+## Kiểm thử CPU pipeline có Hazard
+
+Từ thư mục gốc repo, chạy bằng PowerShell sau khi cài Icarus Verilog:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File simulation/run_pipeline.ps1
+```
+
+Nếu Icarus chưa có trong PATH, thêm `-IcarusBin "C:/iverilog/bin"` và thay bằng thư mục cài thực tế. Script chạy chín testbench, lưu log tại `simulation/<tên_test>.log` và dừng khi biên dịch hoặc kiểm thử thất bại. Thêm `-Vcd` để xuất waveform cho test PC và CPU.
+
+Chương trình `programs/cpu_pipeline_hazards.asm` và `.hex` có 56 lệnh, chạy liên tiếp để kiểm tra forwarding, load-use và flush. Test CPU đối chiếu 32 thanh ghi, bộ nhớ, PC, số stall/redirect và reset giữa chương trình. Test độc lập bổ sung vẫn do người phụ trách kiểm thử thực hiện.
+
 ## 1. Phạm vi
 
 - Hướng dẫn chuẩn bị công cụ và chạy lại CPU single-cycle V1 trong repository.

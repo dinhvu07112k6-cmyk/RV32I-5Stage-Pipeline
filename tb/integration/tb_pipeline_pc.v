@@ -1,31 +1,15 @@
 `timescale 1ns/1ps
 
-// Đưa tín hiệu vào tầng EX để kiểm tra đường nối thật EX -> IF trong cpu_pipeline.
-// Mục tiêu: chứng minh logic chọn PC trong cpu_pipeline thật theo đúng thứ tự ưu tiên
-//   reset > nhảy > stall > PC + 4. Bắt lỗi ưu tiên sai khi nhiều điều kiện xảy ra cùng lúc,
-//   ô trống ở EX vẫn nhảy.
-//
-// ĐÚNG: log in 17 dòng "PASS ..." và dòng cuối "PASS tb_pipeline_pc: 17 kiểm tra PC".
-//   Trên sóng (chạy --vcd, kéo clk, rst, pc_F, dut.pc_next, dut.redirect_E, dut.stall_F):
-//   pc_F lần lượt 0, 4, 8, 8, 8, 116, 120, 64, 212, 80, 80, 84, 88, 0, 4, mỗi giá trị sau một cạnh lên.
-// SAI: mô phỏng dừng ở dòng "FAIL <trường hợp>: mong đợi PC=..., thực tế ...". Tra theo tên:
-//   "stall giu PC"                   -> stall_F không tới PC (PC vẫn + 4).
-//   "BEQ re toi", "BEQ re lui"        -> target_E sai (dùng PC tầng khác, hoặc imm âm sai).
-//   "BEQ khong re"                   -> so sánh rs1 == rs2 sai, nhánh luôn rẽ.
-//   "JAL khong phu thuoc rs1 = rs2"   -> JAL bị xử lý như BEQ.
-//   "nhay duoc uu tien hon stall"     -> MUX chọn PC xét stall trước nhảy (sai thứ tự ưu tiên).
-//   "bo qua JAL/BEQ o o trong"        -> redirect_E thiếu điều kiện valid_E.
-//   "reset duoc uu tien hon nhay"     -> PC xét nhảy trước reset.
-//   "FAIL: ... hết thời gian"         -> kịch bản bị treo, thường do x (đỏ) trên clk hoặc rst.
+// Ép (force) lệnh ở EX của cpu_pipeline thật để kiểm logic chọn PC: reset > nhảy > stall > PC + 4.
+// ĐÚNG: dòng cuối "PASS tb_pipeline_pc: 17 kiểm tra PC".
+// SAI: dừng ở "FAIL <trường hợp>: mong đợi PC=..., thực tế ...".
 module tb_pipeline_pc;
-    // Clock chu kỳ 10 ns: cạnh lên tại 5, 15, 25... ns.
     reg clk = 0;
     reg rst = 1;
     always #5 clk = ~clk;
 
     //==================== Tín hiệu giả lập tầng EX ====================
-    // Các reg ex_* được force vào tín hiệu tương ứng bên trong CPU (xem khối initial).
-    // hold_pc được force vào stall_F (giả có load-use stall).
+    // ex_* được force vào lệnh ở EX; hold_pc vào stall_F.
     reg ex_valid = 0;
     reg ex_branch = 0;
     reg ex_jump = 0;
@@ -34,14 +18,13 @@ module tb_pipeline_pc;
     reg [31:0] ex_imm = 0;
     reg [31:0] ex_rs1 = 0;
     reg [31:0] ex_rs2 = 0;
-    wire [31:0] pc_F;           // PC thật của CPU, là thứ được kiểm tra
-    integer checks = 0;         // đếm số lần kiểm tra đạt
+    wire [31:0] pc_F;
+    integer checks = 0;
 
-    // CPU thật: logic EX và MUX chọn PC bên trong không bị thay đổi.
     cpu_pipeline dut (.clk(clk), .rst(rst), .pc_F(pc_F));
 
     //==================== Task kiểm tra ====================
-    // check_pc: so pc_F ngay lúc gọi với giá trị mong đợi; sai thì dừng bằng $fatal.
+    // check_pc: so pc_F ngay lúc gọi.
     task check_pc;
         input [31:0] expected;
         input [8*64-1:0] description;
@@ -53,7 +36,7 @@ module tb_pipeline_pc;
         end
     endtask
 
-    // check_next: chờ cạnh lên kế tiếp, thêm 1 ns cho PC ổn định, rồi mới so.
+    // check_next: so pc_F sau cạnh lên kế tiếp.
     task check_next;
         input [31:0] expected;
         input [8*64-1:0] description;
@@ -65,12 +48,7 @@ module tb_pipeline_pc;
     endtask
 
     //==================== Kịch bản ====================
-    // Mỗi trường hợp: đổi ex_* ở cạnh xuống (@(negedge clk)), rồi check_next kiểm PC sau cạnh lên.
     initial begin
-        // Giữ nguyên logic tổ hợp thật của EX và bộ chọn PC.
-        // Chỉ thay nội dung ID/EX để tạo từng trường hợp rẽ nhánh cụ thể.
-        // force: ghi đè liên tục tín hiệu bên trong dut bằng giá trị reg của testbench,
-        // đổi ex_* là tín hiệu trong CPU đổi theo.
         force dut.valid_E = ex_valid;
         force dut.branch_E = ex_branch;
         force dut.jump_E = ex_jump;
@@ -78,10 +56,9 @@ module tb_pipeline_pc;
         force dut.imm_E = ex_imm;
         force dut.rs1_value_E = ex_rs1;
         force dut.rs2_value_E = ex_rs2;
-        force dut.rs1_E = 5'd0;         // rs1 = rs2 = x0: forwarding không can thiệp vào giá trị ép
+        force dut.rs1_E = 5'd0;         // x0: forwarding không can thiệp
         force dut.rs2_E = 5'd0;
         force dut.stall_F = hold_pc;
-        // Chỉ ghi sóng khi chạy script với --vcd (truyền +vcd).
         if ($test$plusargs("vcd")) begin
             $dumpfile("simulation/pipeline_pc.vcd");
             $dumpvars(0, tb_pipeline_pc);
@@ -158,7 +135,7 @@ module tb_pipeline_pc;
         $finish;
     end
 
-    // Chốt an toàn: nếu kịch bản bị treo quá 1000 ns thì báo lỗi.
+    // Báo lỗi nếu treo.
     initial begin
         #1000;
         $fatal(1, "FAIL: kiểm thử PC hết thời gian");

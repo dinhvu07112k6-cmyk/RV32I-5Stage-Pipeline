@@ -1,0 +1,28 @@
+// BẢN CŨ CÓ CHÈN NOP (trước khi có forwarding, stall, flush), chỉ dùng để so sánh hiệu năng
+// với programs/pipeline/sum_1_to_n.hex trong tb_cpu_pipeline_perf_nop. Kết quả chạy giống bản không NOP.
+// Chương trình: sum_1_to_n.hex - tính 1 + 2 + ... + 10 = 55, lưu vào RAM[0] và x4
+// Đã sắp lịch cho pipeline (NOP thay cho forwarding và flush). Dừng tại halt (0x54).
+00100093 // 0x0000: addi x1, x0, 1   ; i = 1
+00b00113 // 0x0004: addi x2, x0, 11   ; giới hạn = N + 1 = 11
+00000193 // 0x0008: addi x3, x0, 0   ; sum = 0
+00000013 // 0x000c: nop
+00000013 // 0x0010: nop
+00000013 // 0x0014: nop
+001181b3 // 0x0018: loop: add  x3, x3, x1   ; sum += i
+00108093 // 0x001c: addi x1, x1, 1   ; i += 1
+00000013 // 0x0020: nop
+00000013 // 0x0024: nop
+00000013 // 0x0028: nop
+00208c63 // 0x002c: beq  x1, x2, done   ; i == 11 thì thoát
+00000013 // 0x0030: nop
+00000013 // 0x0034: nop
+fe1ff06f // 0x0038: jal  x0, loop   ; quay lại đầu vòng lặp
+00000013 // 0x003c: nop
+00000013 // 0x0040: nop
+00302023 // 0x0044: done: sw   x3, 0(x0)   ; RAM[0] = 55
+00000013 // 0x0048: nop
+00002203 // 0x004c: lw   x4, 0(x0)   ; x4 = RAM[0] = 55
+00000013 // 0x0050: nop
+00000063 // 0x0054: halt: beq  x0, x0, halt   ; dừng: tự lặp
+00000013 // 0x0058: nop
+00000013 // 0x005c: nop

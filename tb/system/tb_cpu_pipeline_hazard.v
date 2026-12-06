@@ -20,10 +20,17 @@
 //   lệnh thứ 3 sau BEQ          x15          0
 //
 // Các thanh ghi còn lại = 0. Trước halt: stall_F lên 1 đúng 1 lần, redirect_E lên 1 hai lần (JAL, BEQ).
+// Dòng PERF mong đợi: lenh=15 nop=3 chu_ky=24 stall=1 nhay=2 CPI=1.60 CPI_co_ich=2.00
+//   (15 + 4 + 2 x 2 + 1; chu_ky đếm tới khi halt tới WB nên lớn hơn số chu kỳ tới lúc pc_F = halt).
+`include "tb/system/perf_monitor.vh"
+
 module tb_cpu_pipeline_hazard;
     reg clk = 0, rst = 1;
     cpu_pipeline dut (.clk(clk), .rst(rst));
     always #5 clk = ~clk;
+
+    // Đo hiệu năng: in dòng PERF khi halt tới WB (xem tb/system/perf_monitor.vh).
+    `PERF_MONITOR(perf, "hazard", dut);
 
     integer i;
     initial begin
@@ -33,6 +40,12 @@ module tb_cpu_pipeline_hazard;
         for (i = 0; i < 16; i = i + 1) $dumpvars(0, dut.u_dmem.memory[i]);
         #1 $readmemh("programs/pipeline/hazard.hex", dut.u_imem.memory);
         #19 rst = 0;
-        #350 $finish;
+        // Dừng 3 chu kỳ sau khi halt tới WB; dự phòng nếu không tới được halt.
+        fork
+            wait (perf.done);
+            #20000 $display("PERF: chua toi halt sau 2000 chu ky");
+        join_any
+        repeat (3) @(posedge clk);
+        $finish;
     end
 endmodule

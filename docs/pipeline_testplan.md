@@ -39,8 +39,44 @@ Kiểm thử hệ thống:
 | `tb_cpu_pipeline_sum` | `programs/pipeline/sum_1_to_n.hex` | 1 + … + 10 = 55 |
 | `tb_cpu_pipeline_fibonacci` | `programs/pipeline/fibonacci.hex` | 10 số Fibonacci trong RAM |
 | `tb_cpu_pipeline_hazard` | `programs/pipeline/hazard.hex` | Forwarding, load-use, flush (xem bên dưới) |
+| `tb_cpu_pipeline_sum_100` | `programs/pipeline/sum_1_to_100.hex` | 1 + … + 100 = 5050; chương trình dài để đo CPI (xem mục Hiệu năng) |
+| `tb_cpu_pipeline_perf_nop` | `programs/pipeline/nop/*.hex` | Bản cũ có chèn NOP của sum, fibonacci, all_instr, chạy trên 3 CPU song song; chỉ để so hiệu năng |
 
 Giá trị mong đợi của các chương trình được tính bằng bộ mô phỏng tập lệnh (ISS), không lấy từ chính CPU. Ba chương trình `all_instr`, `sum_1_to_n`, `fibonacci` **không chèn NOP** (chỉ còn 2 NOP đệm sau `halt`): lệnh đọc đứng ngay sau lệnh ghi, lệnh ngay sau BEQ/JAL rẽ là lệnh thật. Vì vậy chúng dựa vào forwarding và flush để ra đúng; tắt một trong hai thì kết quả sai. Chúng không có cặp load-use nên không gây stall; stall được kiểm ở `hazard.hex` và `tb_cpu_pipeline_hazards`.
+
+## Hiệu năng
+
+Mỗi testbench system gắn `perf_monitor` (`tb/system/perf_monitor.vh`). Bộ đếm chạy từ khi nhả reset tới khi lệnh `halt` đi hết tới WB, rồi in một dòng `PERF`. `run_pipeline.sh` gom các dòng này thành bảng ở cuối. Đây chỉ là số đo: testbench không tự kết luận PASS/FAIL, giá trị mong đợi ghi ở đầu mỗi file.
+
+| Cột | Ý nghĩa |
+|---|---|
+| Lệnh | Số lệnh hoàn thành ở WB (`valid_W`), tính cả NOP và `halt` |
+| NOP | Số NOP (`0x00000013`) thật sự đi vào EX; NOP bị flush không tính |
+| Chu kỳ | Số chu kỳ xung nhịp |
+| Stall | Số chu kỳ stall load-use (`stall_F`) |
+| Nhảy | Số lần BEQ rẽ / JAL (`redirect_E`), không tính `halt` |
+| CPI | Chu kỳ / Lệnh |
+| CPI có ích | Chu kỳ / (Lệnh − NOP): NOP không làm việc có ích nên không tính là lệnh |
+
+Mọi chương trình đều thỏa: **chu kỳ = lệnh + 4 + 2 × nhảy + stall**. 4 là số chu kỳ lấp đầy pipeline; mỗi lần nhảy mất 2 chu kỳ vì 2 lệnh lấy nhầm bị flush (BEQ/JAL quyết định ở EX); mỗi load-use mất 1 chu kỳ stall.
+
+| Chương trình | Lệnh | NOP | Chu kỳ | Stall | Nhảy | CPI | CPI có ích |
+|---|---|---|---|---|---|---|---|
+| sum_1_to_n | 45 | 0 | 69 | 0 | 10 | 1,53 | 1,53 |
+| sum_1_to_100 | 405 | 0 | 609 | 0 | 100 | 1,50 | 1,50 |
+| fibonacci | 65 | 0 | 85 | 0 | 8 | 1,31 | 1,31 |
+| all_instr | 48 | 0 | 64 | 0 | 6 | 1,33 | 1,33 |
+| hazard | 15 | 3 | 24 | 1 | 2 | 1,60 | 2,00 |
+| sum_1_to_n (có NOP) | 98 | 53 | 122 | 0 | 10 | 1,24 | 2,71 |
+| fibonacci (có NOP) | 125 | 60 | 145 | 0 | 8 | 1,16 | 2,23 |
+| all_instr (có NOP) | 72 | 24 | 88 | 0 | 6 | 1,22 | 1,83 |
+
+Nhận xét:
+
+- **Forwarding, stall, flush giúp chạy nhanh hơn 1,4–1,8 lần** so với chèn NOP: sum 122 → 69 chu kỳ, fibonacci 145 → 85, all_instr 88 → 64. Phải so bằng CPI có ích: CPI thường của bản có NOP trông thấp hơn vì NOP cũng được đếm là lệnh.
+- **Chi phí còn lại chủ yếu là rẽ nhánh.** Các chương trình này không có load-use; mỗi vòng lặp của sum có 4 lệnh nhưng mất 6 chu kỳ vì JAL quay lại bị flush 2 lệnh, nên CPI tiến về 6/4 = 1,5 khi chương trình đủ dài (sum_1_to_100). Muốn giảm thì phải quyết định rẽ nhánh sớm hơn (ở ID) hoặc đoán rẽ nhánh.
+- Chương trình ngắn chịu thêm 4 chu kỳ lấp đầy pipeline, nên CPI của sum_1_to_n (1,53) cao hơn sum_1_to_100 (1,50).
+- Mô phỏng chỉ đo được CPI. So với CPU tuần tự V1 (CPI = 1) cần thêm chu kỳ xung nhịp tối đa của cả hai bản từ báo cáo tổng hợp; thời gian chạy = số chu kỳ × chu kỳ xung nhịp.
 
 ## Mục tiêu của kiểm thử tích hợp
 

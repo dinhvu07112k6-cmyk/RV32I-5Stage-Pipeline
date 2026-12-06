@@ -12,10 +12,17 @@
 //   x22 = x23 = 0 (bị flush sau beq rẽ) x24 = 0x78 (jal) x25 = 77, x29 = 99 (gọi/quay về)
 //   x26 = 0xC5       x28 = 15 (vòng lặp 3 lần)          x0 = 0 (ghi x0 bị bỏ qua)
 //   memory[0] = 13, [1] = 0xF0, [2] = -3, [4] = 15, [5] = 0xC5
+// Dòng PERF mong đợi: lenh=48 nop=0 chu_ky=64 stall=0 nhay=6 CPI=1.33
+//   (48 + 4 + 2 x 6; chu_ky đếm tới khi halt tới WB nên lớn hơn số chu kỳ tới lúc pc_F = halt).
+`include "tb/system/perf_monitor.vh"
+
 module tb_cpu_pipeline_all_instr;
     reg clk = 0, rst = 1;
     cpu_pipeline dut (.clk(clk), .rst(rst));
     always #5 clk = ~clk;
+
+    // Đo hiệu năng: in dòng PERF khi halt tới WB (xem tb/system/perf_monitor.vh).
+    `PERF_MONITOR(perf, "all_instr", dut);
 
     integer i;
     initial begin
@@ -25,6 +32,12 @@ module tb_cpu_pipeline_all_instr;
         for (i = 0; i < 16; i = i + 1) $dumpvars(0, dut.u_dmem.memory[i]);
         #1 $readmemh("programs/pipeline/all_instr.hex", dut.u_imem.memory);
         #19 rst = 0;
-        #900 $finish;
+        // Dừng 3 chu kỳ sau khi halt tới WB; dự phòng nếu không tới được halt.
+        fork
+            wait (perf.done);
+            #20000 $display("PERF: chua toi halt sau 2000 chu ky");
+        join_any
+        repeat (3) @(posedge clk);
+        $finish;
     end
 endmodule

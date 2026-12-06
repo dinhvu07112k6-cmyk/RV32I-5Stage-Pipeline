@@ -10,6 +10,7 @@
 # verification: phải có thêm dòng "RESULT: PASS".
 # unit, integration, system: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
 #   được báo OK. Mở sóng bằng GTKWave rồi so với giá trị mong đợi ghi ở đầu file testbench.
+# system: testbench in dòng "PERF ..." (số lệnh, chu kỳ, CPI); script gom lại thành bảng hiệu năng ở cuối.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường.
 param(
     [string[]]$Groups = @('unit', 'verification', 'integration', 'system'),
@@ -58,6 +59,7 @@ try {
     $failPattern = '^(\[FAIL\]|FAIL:|RESULT: FAIL|FATAL)|TESTS FAILED'
     $pass = 0
     $failed = @()
+    $perfLines = @()
 
     Write-Output '=================================================================='
     Write-Output '   KIEM THU CPU RV32I 5 TANG PIPELINE'
@@ -79,6 +81,7 @@ try {
             $result = @(& $runtime @runtimeOptions -n $out @plusargs 2>&1 | ForEach-Object { "$_" })
             $runExit = $LASTEXITCODE
             ($compileOutput + $result) | Set-Content -Encoding UTF8 $log
+            $perfLines += @($result | Where-Object { $_ -like 'PERF*' })
             $failLine = $result | Where-Object { $_ -match $failPattern } | Select-Object -First 1
             $resultLine = $result | Where-Object { $_ -like 'RESULT: PASS*' } | Select-Object -First 1
             $passLine = $result | Where-Object { $_ -match '^PASS|PASSED' } | Select-Object -Last 1
@@ -97,6 +100,19 @@ try {
             } else {
                 Write-Output ("  {0,-32} OK (chi tao dang song)" -f $top)
                 $pass++
+            }
+        }
+    }
+    if ($perfLines.Count -ne 0) {
+        Write-Output '=================================================================='
+        Write-Output '  HIEU NANG (dem toi khi halt toi WB; chu ky = lenh + 4 + 2 x nhay + stall)'
+        Write-Output '  Chuong trinh                 Lenh   NOP  Chu ky  Stall  Nhay    CPI  CPI co ich'
+        foreach ($line in $perfLines) {
+            if ($line -match '^PERF (.+): lenh=(\d+) nop=(\d+) chu_ky=(\d+) stall=(\d+) nhay=(\d+) CPI=([\d.]+) CPI_co_ich=([\d.]+)') {
+                Write-Output ("  {0,-26} {1,6} {2,5} {3,7} {4,6} {5,5} {6,6} {7,11}" -f
+                    $Matches[1], $Matches[2], $Matches[3], $Matches[4], $Matches[5], $Matches[6], $Matches[7], $Matches[8])
+            } else {
+                Write-Output "  $line"
             }
         }
     }

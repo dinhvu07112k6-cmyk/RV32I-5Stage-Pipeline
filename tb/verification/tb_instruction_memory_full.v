@@ -112,7 +112,7 @@ module tb_instruction_memory_full;
         $readmemh("programs/pipeline/sum_1_to_n.hex", dut.memory);
         read_at("readmemh lenh 0", 32'h00, 32'h00100093); // addi x1, x0, 1
         read_at("readmemh lenh 1", 32'h04, 32'h00b00113); // addi x2, x0, 11
-        read_at("readmemh halt",   32'h54, 32'h00000063); // beq x0, x0, 0
+        read_at("readmemh halt",   32'h24, 32'h00000063); // beq x0, x0, 0
         read_at("ngoai chuong trinh la NOP", 32'h80, NOP);
 
         report;

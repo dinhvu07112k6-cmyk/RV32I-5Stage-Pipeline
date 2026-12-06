@@ -5,7 +5,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 RTL_FILES=(rtl/common/*.v rtl/single_cycle/cpu_top.v)
-TESTS=(tb/verification/*_full.v tb/integration/tb_cpu_top.v)
+# Chỉ chạy testbench verification của các module dùng chung (rtl/common).
+# Testbench CPU V1 (tb_cpu_top) đã bị xóa; cpu_top.v vẫn được biên dịch kèm để bắt lỗi cú pháp.
+TESTS=()
+for mod in rtl/common/*.v; do
+    TESTS+=("tb/verification/tb_$(basename "$mod" .v)_full.v")
+done
 
 echo "=========================================================="
 echo "        CHẠY TOÀN BỘ KIỂM THỬ CPU RV32I V1 (LINUX)       "
@@ -34,6 +39,6 @@ for test in "${TESTS[@]}"; do
 done
 
 echo "=========================================================="
-echo ">>> TOÀN BỘ 8 KIỂM THỬ MODULE VÀ CPU TOP ĐỀU PASS! <<<"
+echo ">>> TOÀN BỘ ${#TESTS[@]} KIỂM THỬ MODULE V1 ĐỀU PASS! <<<"
 echo "=========================================================="
 

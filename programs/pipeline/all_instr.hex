@@ -1,72 +1,47 @@
 // Chương trình: all_instr.hex - kiểm thử đủ 16 lệnh V1 trên CPU pipeline
-// Đã sắp lịch: cách 3 lệnh giữa lệnh ghi và lệnh đọc cùng thanh ghi, 2 NOP sau BEQ/JAL
-// (CPU chưa có forwarding, hazard unit và flush). Dừng tại halt (0x108).
+// Không chèn NOP: dựa vào forwarding (MEM/WB -> EX) và flush 2 lệnh sau BEQ/JAL rẽ. Dừng tại halt (0xA8).
 00a00093 // 0x0000: addi x1, x0, 10   ; x1 = 10
 ffd00113 // 0x0004: addi x2, x0, -3   ; x2 = -3
 0f000193 // 0x0008: addi x3, x0, 240   ; x3 = 0xF0
 00400213 // 0x000c: addi x4, x0, 4   ; x4 = 4 (địa chỉ RAM, cũng là số bit dịch)
-00000013 // 0x0010: nop   ; chờ x2 ghi xong (không có forwarding)
-002082b3 // 0x0014: add  x5, x1, x2   ; x5 = 7
-40208333 // 0x0018: sub  x6, x1, x2   ; x6 = 13
-0030f3b3 // 0x001c: and  x7, x1, x3   ; x7 = 0
-0030e433 // 0x0020: or   x8, x1, x3   ; x8 = 250
-003144b3 // 0x0024: xor  x9, x2, x3   ; x9 = 0xFFFFFF0D
-00112533 // 0x0028: slt  x10, x2, x1   ; x10 = 1 (-3 < 10, có dấu)
-0020a5b3 // 0x002c: slt  x11, x1, x2   ; x11 = 0
-00409633 // 0x0030: sll  x12, x1, x4   ; x12 = 160
-004156b3 // 0x0034: srl  x13, x2, x4   ; x13 = 0x0FFFFFFF (dịch logic)
-03c1f713 // 0x0038: andi x14, x3, 60   ; x14 = 0x30
-ff00e793 // 0x003c: ori  x15, x1, -16   ; x15 = 0xFFFFFFFA
-ffe12813 // 0x0040: slti x16, x2, -2   ; x16 = 1
-0050a893 // 0x0044: slti x17, x1, 5   ; x17 = 0
-07b00013 // 0x0048: addi x0, x0, 123   ; ghi x0 bị bỏ qua
-00322023 // 0x004c: sw   x3, 0(x4)   ; RAM[4] = 240
-00222223 // 0x0050: sw   x2, 4(x4)   ; RAM[8] = -3
-fe622e23 // 0x0054: sw   x6, -4(x4)   ; RAM[0] = 13 (offset âm)
-00022903 // 0x0058: lw   x18, 0(x4)   ; x18 = 240
-00422983 // 0x005c: lw   x19, 4(x4)   ; x19 = -3
-ffc22a03 // 0x0060: lw   x20, -4(x4)   ; x20 = 13
-02208063 // 0x0064: beq  x1, x2, bad   ; không rẽ (10 != -3)
-00000013 // 0x0068: nop
-00000013 // 0x006c: nop
-00100a93 // 0x0070: addi x21, x0, 1   ; x21 = 1: lệnh sau BEQ không rẽ vẫn chạy
-00420a63 // 0x0074: beq  x4, x4, fwd   ; rẽ tới (offset dương)
-00000013 // 0x0078: nop
-00000013 // 0x007c: nop
-fff00b13 // 0x0080: addi x22, x0, -1   ; bị bỏ qua
-fff00b93 // 0x0084: bad: addi x23, x0, -1   ; bị bỏ qua (chỉ chạy nếu BEQ sai)
-06000c6f // 0x0088: fwd: jal  x24, sub1   ; x24 = PC+4 (địa chỉ trở về)
-00000013 // 0x008c: nop
-00000013 // 0x0090: nop
-04d00c93 // 0x0094: back: addi x25, x0, 77   ; nơi sub1 nhảy về
-00000013 // 0x0098: addi x0, x0, 0
-00000013 // 0x009c: addi x0, x0, 0
-00000013 // 0x00a0: addi x0, x0, 0
-018c8d33 // 0x00a4: add  x26, x25, x24   ; x26 = 77 + địa chỉ trở về
-00300d93 // 0x00a8: addi x27, x0, 3   ; bộ đếm vòng lặp lùi
-00000e13 // 0x00ac: addi x28, x0, 0
-00000013 // 0x00b0: nop
-00000013 // 0x00b4: nop
-00000013 // 0x00b8: nop
-005e0e13 // 0x00bc: loop: addi x28, x28, 5   ; x28 += 5 (3 lần)
-fffd8d93 // 0x00c0: addi x27, x27, -1
-00000013 // 0x00c4: nop
-00000013 // 0x00c8: nop
-00000013 // 0x00cc: nop
-020d8463 // 0x00d0: beq  x27, x0, done   ; thoát khi bộ đếm = 0
-00000013 // 0x00d4: nop
-00000013 // 0x00d8: nop
-fe0000e3 // 0x00dc: beq  x0, x0, loop   ; rẽ lùi (offset âm)
-00000013 // 0x00e0: nop
-00000013 // 0x00e4: nop
-06300e93 // 0x00e8: sub1: addi x29, x0, 99   ; x29 = 99 (trong "chương trình con")
-fa9ff06f // 0x00ec: jal  x0, back   ; nhảy về sau lệnh JAL (offset âm)
-00000013 // 0x00f0: nop
-00000013 // 0x00f4: nop
-01c22623 // 0x00f8: done: sw   x28, 12(x4)   ; RAM[16] = 15
-01a22823 // 0x00fc: sw   x26, 16(x4)   ; RAM[20] = x26
-00000013 // 0x0100: nop
-00000013 // 0x0104: nop
-00000063 // 0x0108: halt: beq  x0, x0, halt   ; dừng: tự lặp
-00000013 // 0x010c: nop
-00000013 // 0x0110: nop
+002082b3 // 0x0010: add x5, x1, x2   ; x5 = 7
+40208333 // 0x0014: sub x6, x1, x2   ; x6 = 13
+0030f3b3 // 0x0018: and x7, x1, x3   ; x7 = 0
+0030e433 // 0x001c: or x8, x1, x3   ; x8 = 250
+003144b3 // 0x0020: xor x9, x2, x3   ; x9 = 0xFFFFFF0D
+00112533 // 0x0024: slt x10, x2, x1   ; x10 = 1 (-3 < 10, có dấu)
+0020a5b3 // 0x0028: slt x11, x1, x2   ; x11 = 0
+00409633 // 0x002c: sll x12, x1, x4   ; x12 = 160
+004156b3 // 0x0030: srl x13, x2, x4   ; x13 = 0x0FFFFFFF (dịch logic)
+03c1f713 // 0x0034: andi x14, x3, 60   ; x14 = 0x30
+ff00e793 // 0x0038: ori x15, x1, -16   ; x15 = 0xFFFFFFFA
+ffe12813 // 0x003c: slti x16, x2, -2   ; x16 = 1
+0050a893 // 0x0040: slti x17, x1, 5   ; x17 = 0
+07b00013 // 0x0044: addi x0, x0, 123   ; ghi x0 bị bỏ qua
+00322023 // 0x0048: sw x3, 0(x4)   ; RAM[4] = 240
+00222223 // 0x004c: sw x2, 4(x4)   ; RAM[8] = -3
+fe622e23 // 0x0050: sw x6, -4(x4)   ; RAM[0] = 13 (offset âm)
+00022903 // 0x0054: lw x18, 0(x4)   ; x18 = 240
+00422983 // 0x0058: lw x19, 4(x4)   ; x19 = -3
+ffc22a03 // 0x005c: lw x20, -4(x4)   ; x20 = 13
+00208863 // 0x0060: beq x1, x2, bad   ; không rẽ (10 != -3)
+00100a93 // 0x0064: addi x21, x0, 1   ; x21 = 1: lệnh ngay sau BEQ không rẽ vẫn chạy
+00420663 // 0x0068: beq x4, x4, fwd   ; rẽ tới (offset dương); 2 lệnh sau phải bị flush
+fff00b13 // 0x006c: addi x22, x0, -1   ; bị flush -> x22 = 0
+fff00b93 // 0x0070: bad: addi x23, x0, -1   ; bị flush -> x23 = 0 (chỉ chạy nếu BEQ sai)
+02400c6f // 0x0074: fwd: jal x24, sub1   ; x24 = PC + 4; 2 lệnh sau bị flush rồi chạy lại khi quay về
+04d00c93 // 0x0078: back: addi x25, x0, 77   ; nơi sub1 nhảy về
+018c8d33 // 0x007c: add x26, x25, x24   ; x26 = 77 + địa chỉ trở về (x25 chuyển tiếp MEM -> EX)
+00300d93 // 0x0080: addi x27, x0, 3   ; bộ đếm vòng lặp lùi
+00000e13 // 0x0084: addi x28, x0, 0
+005e0e13 // 0x0088: loop: addi x28, x28, 5   ; x28 += 5 (3 lần)
+fffd8d93 // 0x008c: addi x27, x27, -1
+000d8863 // 0x0090: beq x27, x0, done   ; thoát khi bộ đếm = 0 (x27 chuyển tiếp MEM -> EX)
+fe000ae3 // 0x0094: beq x0, x0, loop   ; rẽ lùi (offset âm)
+06300e93 // 0x0098: sub1: addi x29, x0, 99   ; x29 = 99 (trong "chương trình con")
+fddff06f // 0x009c: jal x0, back   ; nhảy về sau lệnh JAL (offset âm); 2 SW sau đó phải bị flush
+01c22623 // 0x00a0: done: sw x28, 12(x4)   ; RAM[16] = 15
+01a22823 // 0x00a4: sw x26, 16(x4)   ; RAM[20] = x26
+00000063 // 0x00a8: halt: beq x0, x0, halt   ; dừng: tự lặp
+00000013 // 0x00ac: nop   ; đệm sau halt
+00000013 // 0x00b0: nop   ; đệm sau halt

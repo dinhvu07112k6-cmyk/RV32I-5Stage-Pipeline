@@ -2,7 +2,7 @@
 
 // Hệ thống: chạy programs/pipeline/sum_1_to_n.hex (1 + 2 + ... + 10) trên cpu_pipeline.
 // Xem: simulation/vcd/tb_cpu_pipeline_sum.vcd (dut.u_rf.registers[...], dut.u_dmem.memory[...]).
-// pc_F dừng ở halt 0x54 sau 117 chu kỳ. Mong đợi: x1 = x2 = 11, x3 = x4 = 55, memory[0] = 55.
+// pc_F dừng ở halt 0x24 sau 64 chu kỳ (không NOP: dùng forwarding và flush). Mong đợi: x1 = x2 = 11, x3 = x4 = 55, memory[0] = 55.
 module tb_cpu_pipeline_sum;
     reg clk = 0, rst = 1;
     cpu_pipeline dut (.clk(clk), .rst(rst));

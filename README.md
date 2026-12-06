@@ -43,7 +43,6 @@ RV32I-5Stage-Pipeline/
 │   └── pipeline/                  # RTL riêng của CPU ID6
 ├── tb/
 │   ├── unit/                      # Kiểm thử module cơ bản
-│   ├── verification/              # Kiểm thử module độc lập
 │   ├── integration/
 │   │   └── tb_cpu_top.v           # Kiểm thử tích hợp CPU
 │   └── system/                    # Thư mục kiểm thử hệ thống
@@ -92,7 +91,6 @@ RV32I-5Stage-Pipeline/
 1. Mỗi thành viên tự phát triển các module theo phân công.
 2. Code Verilog đặt trong `rtl/`, testbench đặt trong `tb/` theo từng loại:
    - `unit/`: Người viết module tự kiểm thử chức năng cơ bản.
-   - `verification/`: Người phụ trách kiểm thử thực hiện kiểm thử đầy đủ hơn unit test cho từng chức năng.
    - `integration/`: Người phụ trách kiểm thử kết nối và phối hợp giữa các module.
    - `system/`: Người phụ trách kiểm thử CPU hoàn chỉnh bằng chương trình RV32I.
 3. Tài liệu kỹ thuật lưu trong `docs/`, kết quả mô phỏng lưu trong `simulation/`.

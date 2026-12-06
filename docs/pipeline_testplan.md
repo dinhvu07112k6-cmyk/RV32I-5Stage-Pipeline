@@ -5,9 +5,9 @@ Bản CPU tuần tự (V1) được lưu ở tag `v1-single-cycle`. Mọi kiểm
 ## Cách chạy
 
 ```bash
-./simulation/run_pipeline.sh                      # cả 4 nhóm
-./simulation/run_pipeline.sh unit system          # một hoặc vài nhóm: unit | verification | integration | system
-./simulation/run_pipeline.sh --vcd verification   # verification cũng ghi dạng sóng (+vcd cho tb hazard)
+./simulation/run_pipeline.sh                      # cả 3 nhóm
+./simulation/run_pipeline.sh unit system          # một hoặc vài nhóm: unit | integration | system
+./simulation/run_pipeline.sh --vcd integration    # 2 testbench tự kiểm tra (tb_pipeline_pc, tb_cpu_pipeline_hazards) cũng ghi dạng sóng
 gtkwave simulation/vcd/tb_cpu_pipeline_sum.vcd    # mở dạng sóng
 ```
 
@@ -15,7 +15,6 @@ Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-Vcd`
 
 Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0 (`$fatal`), hoặc log có dòng `[FAIL]`, `FAIL:`, `RESULT: FAIL`, `TESTS FAILED`. Ngoài ra:
 
-- `tb/verification/`: testbench **tự kiểm tra**, phải có dòng `RESULT: PASS ...`.
 - `tb/unit/`: kiểm thử đơn vị do người viết module làm. Script in dòng PASS của testbench nếu có. Một số testbench cũ (`tb_alu`, `tb_imm_generator`, `tb_mux2_1`, `tb_pipe_ex_mem`, `tb_pipeline_execute`) chỉ tạo dạng sóng và được báo `OK`.
 - `tb/integration/` và `tb/system/`: phần lớn **chỉ tạo dạng sóng**, viết dễ hiểu nhất có thể (nối module, clock, đưa tín hiệu vào, `$dumpfile`), ghi `simulation/vcd/<tên>.vcd`; giá trị mong đợi ghi trong chú thích ở đầu file, mở sóng bằng GTKWave để so. Riêng `tb_pipeline_pc` và `tb_cpu_pipeline_hazards` (nhóm integration) **tự kiểm tra**.
 - Thanh ghi và RAM là mảng, GTKWave chỉ thấy khi được ghi riêng từng phần tử (`$dumpvars(0, dut.u_rf.registers[i])`). Khi chạy, vvp in cảnh báo `VCD warning: array word ... will conflict with an escaped identifier`: bình thường, bỏ qua.
@@ -25,7 +24,6 @@ Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0 (`$fatal`), ho
 | Mức | Thư mục | Testbench | Nội dung |
 |---|---|---|---|
 | Đơn vị | `tb/unit/` | `tb_<module>.v` | Mỗi người kiểm module mình viết. Ba khối hazard: `tb_forwarding_unit`, `tb_load_use_stall_unit`, `tb_control_flush_unit` (từng trường hợp, rồi nối với `pipe_if_id`/`pipe_id_ex` để xem stall, flush qua từng cạnh lên). |
-| Module và thanh ghi pipeline | `tb/verification/` | 14 file `*_full.v` | Từng module trong `rtl/common/` và `rtl/pipeline/`: trường hợp biên, quét toàn bộ, vector ngẫu nhiên so với mô hình tham chiếu. Thanh ghi pipeline: reset, giữ giữa chu kỳ, walking one qua từng bit, reset giữa lúc chạy. IF/ID thêm stall, flush, ưu tiên rst > flush > stall; ID/EX thêm `rs1`/`rs2` và flush; cả hai có 300 chu kỳ ngẫu nhiên rst/flush/stall so với mô hình tham chiếu. |
 | Tích hợp từng khối | `tb/integration/` | `tb_fetch_block`, `tb_decode_block`, `tb_execute_block`, `tb_mem_wb_block` | IF, ID, EX, MEM + WB, mỗi khối gồm các module và thanh ghi tầng của nó, nối giống `cpu_pipeline.v` nhưng **không có** forwarding, stall, flush (các cổng đó nối 0). |
 | Tích hợp giữa các khối | `tb/integration/` | `tb_front_end_link`, `tb_back_end_link` | IF → ID → EX với vòng rẽ nhánh về PC; EX → MEM → WB → Register File → ID với vòng ghi về. Cũng không có forwarding, stall, flush, nên lệnh sai đường vẫn tới EX và chương trình phải chèn NOP. |
 | Tích hợp CPU có hazard | `tb/integration/` | `tb_pipeline_pc`, `tb_cpu_pipeline_hazards` | Chạy trên `cpu_pipeline` thật (xem mục Xử lý hazard). |
@@ -80,7 +78,7 @@ Nhận xét:
 
 ## Mục tiêu của kiểm thử tích hợp
 
-Kiểm thử đơn vị và `tb/verification/` chứng minh **từng module** đúng. Kiểm thử tích hợp chứng minh phần mà các testbench đó không thấy được: **dây nối giữa các module** (đúng bit, đúng chiều, đúng tín hiệu) và **thời điểm** mỗi tín hiệu tới đúng tầng, đi cùng đúng lệnh của nó.
+Kiểm thử đơn vị chứng minh **từng module** đúng. Kiểm thử tích hợp chứng minh phần mà các testbench đó không thấy được: **dây nối giữa các module** (đúng bit, đúng chiều, đúng tín hiệu) và **thời điểm** mỗi tín hiệu tới đúng tầng, đi cùng đúng lệnh của nó.
 
 Sáu testbench đầu cố ý **không** nối forwarding, stall, flush, để xem riêng đường dữ liệu và đường điều khiển cơ bản. Khi có lỗi, biết ngay lỗi nằm ở đường nối hay ở phần hazard. Hai testbench cuối chạy trên `cpu_pipeline` thật, có đủ phần hazard.
 
@@ -131,10 +129,11 @@ Các trường hợp trong `cpu_pipeline_hazards.asm`: forwarding MEM/WB cho rs1
 
 ## Lưu ý về thiết kế
 
-- `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`. Lỗi trong `alu.v` chỉ được `tb_alu_full` phát hiện, không ảnh hưởng CPU pipeline.
+- `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`. Hai module này chỉ có testbench unit chỉ tạo dạng sóng (`tb_alu`, `tb_mux2_1`), và lỗi trong chúng không ảnh hưởng CPU pipeline (chỉ ảnh hưởng bản V1).
 - `valid_F` nối cố định mức 1, nhưng flush và stall tạo ra ô trống (`valid = 0`) bên trong pipeline. `tb_cpu_pipeline_hazards` kiểm rằng ô trống không ghi thanh ghi, không ghi RAM (SW và lệnh ghi thanh ghi trên đường sai).
 - Một số đường trong `forwarding_unit` không bao giờ dùng tới trong CPU ghép, chỉ `tb_forwarding_unit` kiểm được: chuyển tiếp PC + 4 của JAL từ MEM/WB (2 lệnh sau JAL luôn bị flush) và chặn chuyển tiếp LW từ MEM (load-use stall đã đợi trước).
 - Khi thêm cổng mới vào một module, biên dịch với `iverilog -Wportbind` để tìm testbench quên nối: cổng vào bị hở mang giá trị `z` và có thể chạy "đúng" một cách tình cờ.
 - Bộ kiểm thử đã được thử bằng cách cố ý gài lỗi vào RTL:
   - Lần 1: 10 lỗi (SLT không dấu, target sai, nối nhầm dây thanh ghi pipeline, sai bit immediate, ghi x0, bỏ điều kiện valid, ghi RAM khi reset…). Lần này làm khi integration và system còn tự kiểm tra.
   - Lần 2: 25 lỗi trong phần hazard (đảo ưu tiên MEM/WB, bỏ WB → ID, so nhầm rs1/rs2, bỏ stall theo rs2 của R-type/BEQ hoặc rs1 của SW, stall thừa, không chèn ô trống, không xóa IF/ID hoặc ID/EX, stall thắng flush, PC không giữ, SW dùng dữ liệu chưa chuyển tiếp…). Mọi lỗi đều bị ít nhất một testbench tự kiểm tra phát hiện. Ba lỗi đầu tiên không bị phát hiện (bỏ stall theo rs2 của R-type, rs2 của BEQ, rs1 của SW) đã được bổ sung vào `cpu_pipeline_hazards.asm`.
+  - Hai lần trên làm khi còn nhóm `tb/verification/` (14 testbench tự kiểm tra từng module, đã bỏ vào 12/2026). Thử lại sau khi bỏ, với 7 lỗi trong module: 4 lỗi **không còn testbench nào phát hiện**, kể cả khi so kết quả chương trình system với ISS: `imm_generator` sai bit 0 immediate của SW (mọi chương trình đều dùng offset chia hết cho 4), `alu.v` SLT không dấu (`alu.v` không nằm trong CPU pipeline), `pipe_ex_mem` reset không xóa `mem_write_M`, `register_file` cho ghi x0 (bị che vì `pipeline_writeback` cũng chặn ghi x0). Thêm 1 lỗi (`pipeline_execute` SRL thành dịch số học) chỉ thấy được khi đọc kỹ sóng của `all_instr`. Các lỗi còn lại (SLT không dấu trong `pipeline_execute`, `data_memory` ghi ở địa chỉ lệch) vẫn bị `tb_cpu_pipeline_hazards` và `tb_data_memory` phát hiện. Muốn bắt lại các lỗi trên thì cần bổ sung vào testbench unit của module tương ứng.

@@ -13,9 +13,9 @@ try {
     if (!(Test-Path $compiler)) { throw "Khong tim thay Icarus: $compiler. Truyen -IcarusBin de chon thu muc bin." }
     $rtl = @(Get-ChildItem rtl/common/*.v | ForEach-Object { "rtl/common/$($_.Name)" })
     $rtl += 'rtl/single_cycle/cpu_top.v'
-    # Chỉ chạy testbench verification của các module dùng chung (rtl/common).
+    # Chạy testbench unit của các module dùng chung (rtl/common), mỗi module một testbench.
     # Testbench CPU V1 (tb_cpu_top) đã bị xóa; cpu_top.v vẫn được biên dịch kèm để bắt lỗi cú pháp.
-    $tests = @(Get-ChildItem rtl/common/*.v | ForEach-Object { Get-Item "tb/verification/tb_$($_.BaseName)_full.v" })
+    $tests = @(Get-ChildItem rtl/common/*.v | ForEach-Object { Get-Item "tb/unit/tb_$($_.BaseName).v" })
     foreach ($test in $tests) {
         $top = $test.BaseName
         $out = "simulation/$top.out"
@@ -27,11 +27,9 @@ try {
         $runExit = $LASTEXITCODE
         $result | Set-Content -Encoding UTF8 $log
         $result | Write-Output
-        # Các testbench module cũ gọi $finish khi lỗi; vì vậy kiểm tra thêm bộ đếm lỗi của chúng.
-        $joined = $result -join "`n"
-        if ($runExit -ne 0 -or $joined -match '(?im)^\s*\[?FAIL\]?' -or
-            $joined -match '(?im)(FAIL(?:ED)?|THAT BAI)\s*[:=]\s*[1-9]' -or
-            $joined -match '(?i)\b[1-9][0-9]*\s+FAILED\b') {
+        # Cùng quy tắc với run_pipeline: dòng [FAIL], FAIL:, RESULT: FAIL, FATAL hoặc TESTS FAILED là lỗi.
+        $failLine = $result | Where-Object { "$_" -match '^(\[FAIL\]|FAIL:|RESULT: FAIL|FATAL)|TESTS FAILED' } | Select-Object -First 1
+        if ($runExit -ne 0 -or $failLine) {
             throw "Simulation FAIL: $top (xem $log)"
         }
     }

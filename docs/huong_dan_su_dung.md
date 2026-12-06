@@ -67,11 +67,10 @@ powershell -ExecutionPolicy Bypass -File simulation/run_v1.ps1 -IcarusBin "C:/iv
 
 ### 3.3. Nội dung script thực hiện
 
-1. Biên dịch và chạy riêng tám testbench trong `tb/verification/`.
-2. Biên dịch và chạy `tb/integration/tb_cpu_top.v`.
-3. Ghi log vào `simulation/`; dừng và báo lỗi nếu phát hiện compile hoặc test thất bại.
+1. Biên dịch và chạy tám testbench unit của các module dùng chung (`tb/unit/tb_<module>.v` với mỗi module trong `rtl/common/`), kèm `rtl/single_cycle/cpu_top.v` để bắt lỗi cú pháp.
+2. Ghi log vào `simulation/`; dừng và báo lỗi nếu phát hiện compile hoặc test thất bại.
 
-Script không chạy các test trong `tb/unit/` hay `tb/system/`.
+Testbench CPU V1 (`tb_cpu_top`) đã bị xóa khi chuyển sang pipeline; bản V1 đầy đủ lưu ở tag `v1-single-cycle`.
 
 ## 4. Chạy trên Linux hoặc macOS
 
@@ -92,7 +91,7 @@ vvp simulation/tb_cpu_top.out
 
 | File | Nội dung |
 |---|---|
-| `simulation/tb_<module>_full.log` | Kết quả từng testbench verification |
+| `simulation/tb_<module>.log` | Kết quả từng testbench unit |
 | `simulation/tb_cpu_top.log` | Kết quả test tích hợp khi chạy bằng script |
 | `simulation/tb_cpu_top.out` | File mô phỏng CPU đã biên dịch |
 | `simulation/cpu_top_v1.vcd` | Waveform do testbench CPU tạo |
@@ -113,7 +112,7 @@ Get-Content simulation/tb_cpu_top.log -Tail 10
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Không tìm thấy `tb/verification`, `rtl` hoặc `programs` | Mở đúng repository đầy đủ; chạy từ thư mục gốc |
+| Không tìm thấy `tb/unit`, `rtl` hoặc `programs` | Mở đúng repository đầy đủ; chạy từ thư mục gốc |
 | Không tìm thấy Icarus | Truyền `-IcarusBin` trỏ đến thư mục bin thực tế |
 | `Invalid argument` với đường dẫn tuyệt đối có dấu | Dùng script hiện tại với đường dẫn nguồn tương đối; nếu vẫn lỗi, thử bản sao repo ở đường dẫn không dấu |
 | Tiếng Việt trong terminal bị lỗi dấu | Dùng script PowerShell hiện tại đã thiết lập UTF-8 và chạy lại |

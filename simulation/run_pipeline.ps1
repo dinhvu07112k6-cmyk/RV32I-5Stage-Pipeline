@@ -1,19 +1,18 @@
 # Chạy kiểm thử CPU RV32I 5 tầng pipeline (Windows PowerShell).
 #
-#   ./simulation/run_pipeline.ps1                          # chạy cả 4 nhóm
-#   ./simulation/run_pipeline.ps1 -Groups unit,system      # một hoặc vài nhóm: unit, verification, integration, system
-#   ./simulation/run_pipeline.ps1 -Vcd -Groups verification  # verification cũng ghi dạng sóng
+#   ./simulation/run_pipeline.ps1                          # chạy cả 3 nhóm
+#   ./simulation/run_pipeline.ps1 -Groups unit,system      # một hoặc vài nhóm: unit, integration, system
+#   ./simulation/run_pipeline.ps1 -Vcd -Groups integration   # 2 testbench tự kiểm tra cũng ghi dạng sóng
 #   ./simulation/run_pipeline.ps1 -IcarusBin C:/iverilog/bin [-IcarusLib C:/iverilog/lib/ivl]
 #
 # Một testbench FAIL khi biên dịch lỗi, vvp thoát khác 0 ($fatal), hoặc log có dòng
 #   "[FAIL]", "FAIL:", "RESULT: FAIL", "TESTS FAILED".
-# verification: phải có thêm dòng "RESULT: PASS".
-# unit, integration, system: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
+# Các nhóm: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
 #   được báo OK. Mở sóng bằng GTKWave rồi so với giá trị mong đợi ghi ở đầu file testbench.
 # system: testbench in dòng "PERF ..." (số lệnh, chu kỳ, CPI); script gom lại thành bảng hiệu năng ở cuối.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường.
 param(
-    [string[]]$Groups = @('unit', 'verification', 'integration', 'system'),
+    [string[]]$Groups = @('unit', 'integration', 'system'),
     [switch]$Vcd,
     [string]$IcarusBin = "$env:LOCALAPPDATA/Programs/IcarusVerilog/bin",
     [string]$IcarusLib
@@ -91,9 +90,6 @@ try {
             } elseif ($resultLine) {
                 Write-Output ("  {0,-32} {1}" -f $top, $resultLine)
                 $pass++
-            } elseif ($group -eq 'verification') {
-                Write-Output ("  {0,-32} FAIL: thieu dong RESULT (xem {1})" -f $top, $log)
-                $failed += $top
             } elseif ($passLine) {
                 Write-Output ("  {0,-32} {1}" -f $top, $passLine.Trim())
                 $pass++

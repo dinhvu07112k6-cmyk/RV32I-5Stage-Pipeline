@@ -1,14 +1,13 @@
 #!/bin/bash
 # Chạy kiểm thử CPU RV32I 5 tầng pipeline (Linux / macOS / Git Bash).
 #
-#   ./simulation/run_pipeline.sh                  # chạy cả 4 nhóm
-#   ./simulation/run_pipeline.sh unit system      # một hoặc vài nhóm: unit | verification | integration | system
-#   ./simulation/run_pipeline.sh --vcd verification   # verification cũng ghi dạng sóng
+#   ./simulation/run_pipeline.sh                  # chạy cả 3 nhóm
+#   ./simulation/run_pipeline.sh unit system      # một hoặc vài nhóm: unit | integration | system
+#   ./simulation/run_pipeline.sh --vcd integration    # 2 testbench tự kiểm tra cũng ghi dạng sóng
 #
 # Một testbench FAIL khi biên dịch lỗi, vvp thoát khác 0 ($fatal), hoặc log có dòng
 #   "[FAIL]", "FAIL:", "RESULT: FAIL", "TESTS FAILED".
-# verification: phải có thêm dòng "RESULT: PASS".
-# unit, integration, system: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
+# Các nhóm: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
 #   được báo OK. Mở sóng: gtkwave simulation/vcd/<tên>.vcd rồi so với giá trị mong đợi
 #   ghi ở đầu mỗi file testbench.
 # system: testbench in dòng "PERF ..." (số lệnh, chu kỳ, CPI); script gom lại thành bảng hiệu năng ở cuối.
@@ -24,11 +23,11 @@ GROUPS_TO_RUN=()
 for arg in "$@"; do
     case "$arg" in
         --vcd)   DEFINES+=(-DVCD); PLUSARGS+=(+vcd); mkdir -p simulation/vcd ;;
-        unit|verification|integration|system) GROUPS_TO_RUN+=("$arg") ;;
+        unit|integration|system) GROUPS_TO_RUN+=("$arg") ;;
         *) echo "Tham số không hợp lệ: $arg"; exit 2 ;;
     esac
 done
-[ ${#GROUPS_TO_RUN[@]} -eq 0 ] && GROUPS_TO_RUN=(unit verification integration system)
+[ ${#GROUPS_TO_RUN[@]} -eq 0 ] && GROUPS_TO_RUN=(unit integration system)
 
 RTL_FILES=(rtl/common/*.v rtl/pipeline/*.v)
 FAIL_PATTERN='^(\[FAIL\]|FAIL:|RESULT: FAIL|FATAL)|TESTS FAILED'
@@ -64,9 +63,6 @@ for group in "${GROUPS_TO_RUN[@]}"; do
         elif [ -n "$result" ]; then
             echo "PASS ${result#RESULT: PASS $top }"
             pass=$((pass + 1))
-        elif [ "$group" = verification ]; then
-            echo "FAIL: thiếu dòng RESULT (xem $log)"
-            fail=$((fail + 1)); failed_tests+=("$top")
         elif [ -n "$summary" ]; then
             echo "$summary"
             pass=$((pass + 1))

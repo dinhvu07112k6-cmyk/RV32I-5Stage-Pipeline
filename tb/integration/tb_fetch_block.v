@@ -6,7 +6,7 @@
 //   nhau 1 chu kỳ, MUX chọn PC nối sai.
 // Testbench đóng vai EX (tự đưa redirect_E, target_E). Xem: simulation/vcd/tb_fetch_block.vcd
 // Chỉ xem riêng đường IF: stall_D = flush_D = 0 cố định, không có load_use_stall_unit,
-// control_flush_unit. Stall/flush ở IF/ID được kiểm trong tb_pipe_if_id_full, tb_pipeline_pc,
+// control_flush_unit. Stall/flush ở IF/ID được kiểm trong tb_pipe_if_id (unit), tb_pipeline_pc,
 // tb_cpu_pipeline_hazards.
 //
 // Mong đợi trên sóng:

@@ -1,139 +1,171 @@
 # Kế hoạch kiểm thử CPU RV32I 5 tầng pipeline
 
-Bản CPU tuần tự (V1) được lưu ở tag `v1-single-cycle`. Mọi kiểm thử dưới đây chạy trên `rtl/common/` và `rtl/pipeline/`.
+Bản CPU tuần tự (V1) cùng các chương trình của nó được lưu ở tag `v1-single-cycle`. Mọi kiểm thử dưới đây chạy trên `rtl/common/` và `rtl/pipeline/`.
+
+Nguyên tắc: ít testbench, mỗi testbench một mục tiêu rõ ràng, tự in **PASS/FAIL** bằng các phép so sánh đơn giản (giá trị thực tế `===` giá trị mong đợi), và vẫn ghi dạng sóng để xem bằng GTKWave.
 
 ## Cách chạy
 
 ```bash
 ./simulation/run_pipeline.sh                      # cả 3 nhóm
-./simulation/run_pipeline.sh unit system          # một hoặc vài nhóm: unit | integration | system
-./simulation/run_pipeline.sh --vcd integration    # 2 testbench tự kiểm tra (tb_pipeline_pc, tb_cpu_pipeline_hazards) cũng ghi dạng sóng
-gtkwave simulation/vcd/tb_cpu_pipeline_sum.vcd    # mở dạng sóng
+./simulation/run_pipeline.sh integration system   # một hoặc vài nhóm: unit | integration | system
+gtkwave simulation/vcd/tb_cpu_pipeline_basic.vcd  # mở dạng sóng
 ```
 
-Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-Vcd`, `-IcarusBin`, `-IcarusLib`). Log nằm ở `simulation/logs/`. Các file `.out`, `.vcd`, `.log` không đưa vào git.
+Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-IcarusBin`, `-IcarusLib`). Log nằm ở `simulation/logs/<tên>.log`, sóng ở `simulation/vcd/<tên>.vcd`. Các file `.out`, `.vcd`, `.log` không đưa vào git.
 
-Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0 (`$fatal`), hoặc log có dòng `[FAIL]`, `FAIL:`, `RESULT: FAIL`, `TESTS FAILED`. Ngoài ra:
+Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0, hoặc log có dòng `FAIL:` / `RESULT: FAIL`. Mỗi testbench integration và system in từng phép so (`... OK` hoặc `FAIL: ... mong đợi ...`) rồi một dòng `RESULT: PASS <tên> ...` hoặc `RESULT: FAIL <tên> <số lỗi>`. Cảnh báo `$readmemh ... Not enough words` (chương trình ngắn hơn 256 ô nhớ) và `VCD warning: array word ...` là bình thường.
 
-- `tb/unit/`: kiểm thử đơn vị do người viết module làm. Script in dòng PASS của testbench nếu có. Một số testbench cũ (`tb_alu`, `tb_imm_generator`, `tb_mux2_1`, `tb_pipe_ex_mem`, `tb_pipeline_execute`) chỉ tạo dạng sóng và được báo `OK`.
-- `tb/integration/` và `tb/system/`: phần lớn **chỉ tạo dạng sóng**, viết dễ hiểu nhất có thể (nối module, clock, đưa tín hiệu vào, `$dumpfile`), ghi `simulation/vcd/<tên>.vcd`; giá trị mong đợi ghi trong chú thích ở đầu file, mở sóng bằng GTKWave để so. Riêng `tb_pipeline_pc` và `tb_cpu_pipeline_hazards` (nhóm integration) **tự kiểm tra**.
-- Thanh ghi và RAM là mảng, GTKWave chỉ thấy khi được ghi riêng từng phần tử (`$dumpvars(0, dut.u_rf.registers[i])`). Khi chạy, vvp in cảnh báo `VCD warning: array word ... will conflict with an escaped identifier`: bình thường, bỏ qua.
+Kết quả lần chạy gần nhất: 23 testbench (17 unit, 4 integration, 2 system), **23 PASS, 0 FAIL**.
 
 ## Các mức kiểm thử
 
 | Mức | Thư mục | Testbench | Nội dung |
 |---|---|---|---|
-| Đơn vị | `tb/unit/` | `tb_<module>.v` | Mỗi người kiểm module mình viết. Ba khối hazard: `tb_forwarding_unit`, `tb_load_use_stall_unit`, `tb_control_flush_unit` (từng trường hợp, rồi nối với `pipe_if_id`/`pipe_id_ex` để xem stall, flush qua từng cạnh lên). |
-| Tích hợp từng khối | `tb/integration/` | `tb_fetch_block`, `tb_decode_block`, `tb_execute_block`, `tb_mem_wb_block` | IF, ID, EX, MEM + WB, mỗi khối gồm các module và thanh ghi tầng của nó, nối giống `cpu_pipeline.v` nhưng **không có** forwarding, stall, flush (các cổng đó nối 0). |
-| Tích hợp giữa các khối | `tb/integration/` | `tb_front_end_link`, `tb_back_end_link` | IF → ID → EX với vòng rẽ nhánh về PC; EX → MEM → WB → Register File → ID với vòng ghi về. Cũng không có forwarding, stall, flush, nên lệnh sai đường vẫn tới EX và chương trình phải chèn NOP. |
-| Tích hợp CPU có hazard | `tb/integration/` | `tb_pipeline_pc`, `tb_cpu_pipeline_hazards` | Chạy trên `cpu_pipeline` thật (xem mục Xử lý hazard). |
-| Hệ thống | `tb/system/` | `tb_cpu_pipeline_*` | Chạy chương trình trên `cpu_pipeline` tới lệnh `halt`; xem `pc_F`, 32 thanh ghi và 16 ô RAM đầu tiên trên sóng. |
+| Đơn vị | `tb/unit/` | `tb_<module>.v` | Mỗi người kiểm module mình viết (giữ nguyên, không thuộc phạm vi tài liệu này). |
+| Tích hợp | `tb/integration/` | `tb_front_end_link`, `tb_back_end_link` | Nối một phần các tầng, **chưa có** forwarding, stall, flush: luồng điều khiển và luồng dữ liệu. |
+| Tích hợp | `tb/integration/` | `tb_cpu_pipeline_basic`, `tb_cpu_pipeline_hazards` | Chạy trên `cpu_pipeline` thật: pipeline chạy chồng lấp khi không có hazard; forwarding, stall, flush khi có hazard. |
+| Hệ thống | `tb/system/` | `tb_cpu_pipeline_all_instr`, `tb_cpu_pipeline_fibonacci` | Chạy chương trình hoàn chỉnh tới lệnh `halt`, so thanh ghi và RAM với kết quả đúng ISA. |
 
-Kiểm thử hệ thống:
+Chương trình dùng (`programs/pipeline/`): `basic.hex`, `hazard.hex`, `all_instr.hex`, `fibonacci.hex`. Mỗi dòng của file `.hex` có ghi lệnh hợp ngữ và kết quả đúng ISA ở chú thích.
 
-| Testbench | Chương trình | Nội dung |
-|---|---|---|
-| `tb_cpu_pipeline_all_instr` | `programs/pipeline/all_instr.hex` | Đủ 16 lệnh V1, số âm, ghi x0, BEQ rẽ/không rẽ, rẽ tới/lùi, JAL, vòng lặp |
-| `tb_cpu_pipeline_sum` | `programs/pipeline/sum_1_to_n.hex` | 1 + … + 10 = 55 |
-| `tb_cpu_pipeline_fibonacci` | `programs/pipeline/fibonacci.hex` | 10 số Fibonacci trong RAM |
-| `tb_cpu_pipeline_hazard` | `programs/pipeline/hazard.hex` | Forwarding, load-use, flush (xem bên dưới) |
-| `tb_cpu_pipeline_sum_100` | `programs/pipeline/sum_1_to_100.hex` | 1 + … + 100 = 5050; chương trình dài để đo CPI (xem mục Hiệu năng) |
-| `tb_cpu_pipeline_perf_nop` | `programs/pipeline/nop/*.hex` | Bản cũ có chèn NOP của sum, fibonacci, all_instr, chạy trên 3 CPU song song; chỉ để so hiệu năng |
+## Kiểm thử tích hợp
 
-Giá trị mong đợi của các chương trình được tính bằng bộ mô phỏng tập lệnh (ISS), không lấy từ chính CPU. Ba chương trình `all_instr`, `sum_1_to_n`, `fibonacci` **không chèn NOP** (chỉ còn 2 NOP đệm sau `halt`): lệnh đọc đứng ngay sau lệnh ghi, lệnh ngay sau BEQ/JAL rẽ là lệnh thật. Vì vậy chúng dựa vào forwarding và flush để ra đúng; tắt một trong hai thì kết quả sai. Chúng không có cặp load-use nên không gây stall; stall được kiểm ở `hazard.hex` và `tb_cpu_pipeline_hazards`.
+| Testbench | Mục tiêu | Đầu vào | Mong đợi (PASS khi) |
+|---|---|---|---|
+| `tb_front_end_link` | Luồng điều khiển IF → ID → EX → PC: lệnh nhảy ở EX đổi được PC, và có đúng 2 lệnh lấy nhầm tới EX (lý do cần flush) | 5 lệnh nạp thẳng vào Instruction Memory: `addi`, `beq x0, x0` (luôn rẽ, không cần nạp sẵn thanh ghi), 2 lệnh lấy nhầm, `jal` về 0 | 6 chu kỳ liên tiếp, mỗi chu kỳ `pc_F`, `pc_E`, `redirect_E` đúng bảng ở đầu file; khi nhảy, `target_E` = 0x10 (BEQ) và 0x00 (JAL) |
+| `tb_back_end_link` | Luồng dữ liệu EX → MEM → WB → Register File → ID: 3 nguồn ghi về (ALU, RAM, PC + 4) đúng; kết quả ghi về đọc lại được ở ID | Testbench giả làm bộ giải mã: `addi x1`, 3 NOP, `addi x2, x1, 1`, `sw x1`, `lw x3`, `jal x4` (3 NOP vì chưa có forwarding) | x1 = 5, x2 = 6, memory[2] (địa chỉ 8) = 5, x3 = 5, x4 = 0x20 |
+| `tb_cpu_pipeline_basic` | 5 tầng chạy chồng lấp: 6 lệnh độc lập xong trong 10 chu kỳ | `basic.hex`: `addi x1..x6, x0, 10..60` | Ở chu kỳ 5, IF/ID/EX/MEM/WB giữ lệnh 5/4/3/2/1; x1..x6 = 10..60; 6 lệnh, 10 chu kỳ, 0 stall, 0 nhảy |
+| `tb_cpu_pipeline_hazards` | Forwarding, stall, flush trong CPU thật | `hazard.hex` (10 lệnh, cố ý không chèn NOP, mỗi loại hazard một trường hợp tiêu biểu) | Bảng dưới; đúng 1 lần stall và 1 lần nhảy |
 
-## Hiệu năng
+Hai testbench đầu cố ý **không** có phần hazard để thấy vấn đề mà phần hazard giải quyết: `tb_front_end_link` cho thấy 2 lệnh lấy nhầm vẫn tới EX (cần flush), `tb_back_end_link` cho thấy lệnh đọc phải cách lệnh ghi 3 lệnh (cần forwarding). Hai testbench sau chạy trên CPU hoàn chỉnh.
 
-Mỗi testbench system gắn `perf_monitor` (`tb/system/perf_monitor.vh`). Bộ đếm chạy từ khi nhả reset tới khi lệnh `halt` đi hết tới WB, rồi in một dòng `PERF`. `run_pipeline.sh` gom các dòng này thành bảng ở cuối. Đây chỉ là số đo: testbench không tự kết luận PASS/FAIL, giá trị mong đợi ghi ở đầu mỗi file.
+`tb_cpu_pipeline_hazards`: mỗi trường hợp ghi vào một thanh ghi riêng. Nếu cơ chế xử lý không hoạt động, thanh ghi đó ra giá trị ở cột "Nếu thiếu", nên đọc log là biết cơ chế nào hỏng.
 
-| Cột | Ý nghĩa |
-|---|---|
-| Lệnh | Số lệnh hoàn thành ở WB (`valid_W`), tính cả NOP và `halt` |
-| NOP | Số NOP (`0x00000013`) thật sự đi vào EX; NOP bị flush không tính |
-| Chu kỳ | Số chu kỳ xung nhịp |
-| Stall | Số chu kỳ stall load-use (`stall_F`) |
-| Nhảy | Số lần BEQ rẽ / JAL (`redirect_E`), không tính `halt` |
-| CPI | Chu kỳ / Lệnh |
-| CPI có ích | Chu kỳ / (Lệnh − NOP): NOP không làm việc có ích nên không tính là lệnh |
+| Trường hợp | Thanh ghi | Mong đợi | Nếu thiếu | Xử lý bởi |
+|---|---|---|---|---|
+| Ghi x1 = 5 | x1 | 5 | | |
+| Đọc x1 ngay sau lệnh ghi (cách 1 lệnh) | x2 | 6 | 1 | forwarding MEM → EX (`forward_a_E = 10`) |
+| Đọc x1 cách 2 lệnh | x3 | 7 | 2 | forwarding WB → EX (`forward_a_E = 01`) |
+| LW rồi dùng ngay (load-use) | x5 | 6 | 0 | stall 1 chu kỳ (`stall_F = 1`) rồi forwarding WB → EX |
+| 2 lệnh ngay sau BEQ rẽ | x6, x7 | 0 | 1 | flush (`redirect_E = 1`) |
+| Số chu kỳ stall / số lần nhảy | | 1 / 1 | | chỉ stall khi thật sự có load-use |
 
-Mọi chương trình đều thỏa: **chu kỳ = lệnh + 4 + 2 × nhảy + stall**. 4 là số chu kỳ lấp đầy pipeline; mỗi lần nhảy mất 2 chu kỳ vì 2 lệnh lấy nhầm bị flush (BEQ/JAL quyết định ở EX); mỗi load-use mất 1 chu kỳ stall.
+Cột "Nếu thiếu" là giá trị đo được khi gài lỗi vào một bản sao RTL (không sửa `rtl/`): tắt forwarding MEM → EX thì x2 = 1; tắt forwarding WB → EX thì x3 = 2 (và x5 = 1); tắt stall thì x5 = 0 và số stall = 0; tắt flush thì x6 = x7 = 1. Ngoài ra cộng sai địa chỉ đích làm `tb_front_end_link` FAIL, chương trình không tới `halt` làm testbench FAIL hết giờ.
 
-| Chương trình | Lệnh | NOP | Chu kỳ | Stall | Nhảy | CPI | CPI có ích |
-|---|---|---|---|---|---|---|---|
-| sum_1_to_n | 45 | 0 | 69 | 0 | 10 | 1,53 | 1,53 |
-| sum_1_to_100 | 405 | 0 | 609 | 0 | 100 | 1,50 | 1,50 |
-| fibonacci | 65 | 0 | 85 | 0 | 8 | 1,31 | 1,31 |
-| all_instr | 48 | 0 | 64 | 0 | 6 | 1,33 | 1,33 |
-| hazard | 15 | 3 | 24 | 1 | 2 | 1,60 | 2,00 |
-| sum_1_to_n (có NOP) | 98 | 53 | 122 | 0 | 10 | 1,24 | 2,71 |
-| fibonacci (có NOP) | 125 | 60 | 145 | 0 | 8 | 1,16 | 2,23 |
-| all_instr (có NOP) | 72 | 24 | 88 | 0 | 6 | 1,22 | 1,83 |
+## Kiểm thử hệ thống
 
-Nhận xét:
+| Testbench | Mục tiêu | Đầu vào | Mong đợi (PASS khi) |
+|---|---|---|---|
+| `tb_cpu_pipeline_all_instr` | Đủ 16 loại lệnh trên CPU pipeline, mỗi loại chạy ít nhất một lần và ghi vào một thanh ghi riêng | `all_instr.hex` (20 lệnh, không chèn NOP) | x1..x14 đúng ISA (add 7, sub 13, and 8, or −1, xor −9, slt 1, sll 20, srl 0x7FFFFFFE, andi 2, ori 15, slti 1, lw 7), memory[0] (địa chỉ 0) = 7 (sw), x15 = x17 = 0 (lệnh sau BEQ/JAL bị flush), x16 = 0x48 (JAL ghi PC + 4) |
+| `tb_cpu_pipeline_fibonacci` | Thực thi một bài toán hoàn chỉnh | `fibonacci.hex` (12 lệnh: vòng lặp ghi a ra RAM rồi tính (a, b) = (b, a + b), 10 vòng) | memory[0..9] (địa chỉ 0, 4, …, 36) = 0, 1, 1, 2, 3, 5, 8, 13, 21, 34 (testbench tự tính bằng F(n) = F(n−1) + F(n−2)); memory[10] (địa chỉ 40) = 0 và x5 = 40: vòng lặp dừng đúng, không ghi thừa |
 
-- **Forwarding, stall, flush giúp chạy nhanh hơn 1,4–1,8 lần** so với chèn NOP: sum 122 → 69 chu kỳ, fibonacci 145 → 85, all_instr 88 → 64. Phải so bằng CPI có ích: CPI thường của bản có NOP trông thấp hơn vì NOP cũng được đếm là lệnh.
-- **Chi phí còn lại chủ yếu là rẽ nhánh.** Các chương trình này không có load-use; mỗi vòng lặp của sum có 4 lệnh nhưng mất 6 chu kỳ vì JAL quay lại bị flush 2 lệnh, nên CPI tiến về 6/4 = 1,5 khi chương trình đủ dài (sum_1_to_100). Muốn giảm thì phải quyết định rẽ nhánh sớm hơn (ở ID) hoặc đoán rẽ nhánh.
-- Chương trình ngắn chịu thêm 4 chu kỳ lấp đầy pipeline, nên CPI của sum_1_to_n (1,53) cao hơn sum_1_to_100 (1,50).
-- Mô phỏng chỉ đo được CPI. So với CPU tuần tự V1 (CPI = 1) cần thêm chu kỳ xung nhịp tối đa của cả hai bản từ báo cáo tổng hợp; thời gian chạy = số chu kỳ × chu kỳ xung nhịp.
-
-## Mục tiêu của kiểm thử tích hợp
-
-Kiểm thử đơn vị chứng minh **từng module** đúng. Kiểm thử tích hợp chứng minh phần mà các testbench đó không thấy được: **dây nối giữa các module** (đúng bit, đúng chiều, đúng tín hiệu) và **thời điểm** mỗi tín hiệu tới đúng tầng, đi cùng đúng lệnh của nó.
-
-Sáu testbench đầu cố ý **không** nối forwarding, stall, flush, để xem riêng đường dữ liệu và đường điều khiển cơ bản. Khi có lỗi, biết ngay lỗi nằm ở đường nối hay ở phần hazard. Hai testbench cuối chạy trên `cpu_pipeline` thật, có đủ phần hazard.
-
-| Testbench | Chứng minh rằng | Lỗi mà kiểm thử module không bắt được |
-|---|---|---|
-| `tb_fetch_block` | PC, Instruction Memory và IF/ID chạy cùng nhau: IF/ID nhận đúng cặp (PC, lệnh) của cùng một chu kỳ; redirect đổi PC đúng ở chu kỳ sau | PC và lệnh lệch nhau 1 chu kỳ; MUX chọn PC nối sai |
-| `tb_decode_block` | Lệnh giải mã ở ID tới EX sau 2 cạnh lên, mang đúng toán hạng, immediate, rd và bit điều khiển **của chính nó**; ô trống bị xóa hết điều khiển | Trường lệnh cắt sai bit khi nối (`instr_D[19:15]`…); điều khiển của lệnh này đi cùng toán hạng của lệnh khác; quên chặn theo `valid_D` |
-| `tb_execute_block` | ID/EX, `pipeline_execute` và EX/MEM nối đúng: kết quả ALU, dữ liệu SW, PC + 4 và quyết định nhảy tới tầng sau đúng chu kỳ; ô trống không nhảy | Tính đích nhảy bằng PC của tầng khác; dữ liệu SW lấy nhầm rs1 |
-| `tb_mem_wb_block` | Ba nguồn ghi về (ALU, LW, PC + 4) đi đúng đường từ EX/MEM qua RAM, MEM/WB tới Register File; ô trống không ghi RAM, không ghi thanh ghi; x0 luôn bằng 0 | `result_src` chọn nhầm nguồn; dữ liệu LW lệch 1 chu kỳ so với rd |
-| `tb_front_end_link` | Vòng điều khiển **EX → PC → IF → ID → EX** khép kín: lệnh nhảy ở EX đổi được dòng lệnh, và có đúng 2 lệnh lấy nhầm (cơ sở để thiết kế flush) | Vòng phản hồi nối sai hoặc lệch chu kỳ; số lệnh lấy nhầm khác 2 |
-| `tb_back_end_link` | Vòng dữ liệu **EX → MEM → WB → Register File → ID** khép kín: kết quả ghi về đọc lại được ở ID; SW rồi LW cùng địa chỉ đúng; JAL ghi PC + 4 | Ghi về sai thanh ghi hoặc sai chu kỳ; khoảng cách tối thiểu giữa ghi và đọc khác 3 lệnh (cơ sở để thiết kế forwarding) |
-| `tb_pipeline_pc` | Logic chọn PC **trong `cpu_pipeline` thật** theo đúng thứ tự ưu tiên reset > nhảy > stall > PC + 4 | Ưu tiên sai khi nhiều điều kiện xảy ra cùng lúc; ô trống ở EX vẫn nhảy |
-| `tb_cpu_pipeline_hazards` | Forwarding, stall và flush **phối hợp đúng** trong CPU thật: chương trình không chèn NOP chạy ra kết quả đúng ISA, chỉ stall khi thật sự cần, lệnh sai đường không ghi gì | Từng khối hazard đúng riêng lẻ nhưng nối vào CPU sai, ví dụ chọn nhầm nguồn đưa vào `load_use_stall_unit` (`uses_rs1_D`, `uses_rs2_D`) |
-
-Mỗi file testbench cũng ghi dòng **Mục tiêu** ở đầu file.
+Cả hai chờ lệnh `halt` (BEQ nhảy về chính nó) đi tới WB. Nếu sau 2000 chu kỳ chưa tới, testbench in `FAIL: hết giờ, chương trình chưa tới halt`. Hai chương trình không chèn NOP, nên chỉ đúng khi forwarding và flush cùng hoạt động.
 
 ## Xử lý hazard
 
 CPU có ba khối (xem `docs/pipeline_interface.md`):
 
 - `forwarding_unit`: data hazard. Chuyển tiếp MEM → EX, WB → EX (ưu tiên MEM vì mới hơn), và WB → ID (Register File không đọc xuyên).
-- `load_use_stall_unit`: LW ở EX mà lệnh ở ID đọc đúng thanh ghi LW ghi → giữ PC và IF/ID 1 chu kỳ, chèn ô trống vào EX. `cpu_pipeline.v` chỉ đưa vào các nguồn lệnh thực sự đọc (`uses_rs1_D`, `uses_rs2_D`) để tránh stall thừa.
+- `load_use_stall_unit`: LW ở EX mà lệnh ở ID đọc đúng thanh ghi LW ghi → giữ PC và IF/ID 1 chu kỳ, chèn ô trống vào EX.
 - `control_flush_unit`: BEQ rẽ hoặc JAL ở EX → xóa IF/ID và ID/EX (2 lệnh lấy nhầm), PC nhận địa chỉ đích.
 
-Vì vậy chương trình **không cần chèn NOP** nữa. Testbench kiểm phần này:
+Từng khối được kiểm riêng ở `tb/unit/` (`tb_forwarding_unit`, `tb_load_use_stall_unit`, `tb_control_flush_unit`); `tb_cpu_pipeline_hazards` kiểm chúng phối hợp trong CPU thật.
 
-| Testbench | Nội dung |
+## Hiệu năng
+
+### Phương pháp đo
+
+`tb/system/perf_monitor.vh` là bộ đếm gắn vào `cpu_pipeline` bằng một dòng trong testbench, dùng trong 4 testbench `basic`, `hazards`, `all_instr`, `fibonacci`. Bộ đếm chạy từ cạnh lên đầu tiên sau khi nhả reset tới khi chương trình xong, rồi in một dòng `PERF`; `run_pipeline.sh` gom các dòng này thành bảng ở cuối.
+
+- Chương trình có `halt` (`hazard`, `all_instr`, `fibonacci`): xong khi `halt` đi tới WB.
+- `basic` không có `halt`: xong khi đủ 6 lệnh tới WB (tham số `STOP_LENH = 6`).
+
+| Đại lượng | Cách đếm |
 |---|---|
-| `tb/unit/tb_forwarding_unit` | Chọn nguồn 00/10/01 cho rs1, rs2; ưu tiên MEM; không lấy từ LW ở MEM, ô trống, lệnh không ghi, x0; JAL chuyển tiếp PC + 4; WB → ID |
-| `tb/unit/tb_load_use_stall_unit` | Stall khi rs1/rs2 trùng rd của LW; không stall với x0, ô trống, lệnh ở EX không phải LW; nối với IF/ID, ID/EX qua 3 cạnh lên |
-| `tb/unit/tb_control_flush_unit` | Bảng chân trị; nối với IF/ID, ID/EX: 2 lệnh lấy nhầm thành ô trống, lệnh ở địa chỉ đích vào ID |
-| `tb/integration/tb_pipeline_pc` | Chọn PC: tuần tự, giữ khi stall, BEQ rẽ tới/lùi/không rẽ, JAL; redirect thắng stall; reset thắng redirect; lệnh ô trống không nhảy |
-| `tb/integration/tb_cpu_pipeline_hazards` | Chạy `programs/cpu_pipeline_hazards.asm` (65 lệnh, không NOP). Mỗi chu kỳ kiểm PC tiếp theo, stall giữ ID và chèn ô trống, redirect xóa 2 tầng. Cuối cùng so cả 32 thanh ghi, RAM, **đúng 6 lần stall** và 7 lần nhảy. Có cả reset giữa lúc đang stall |
-| `tb/system/tb_cpu_pipeline_hazard` | Chương trình ngắn `hazard.hex`, xem trên sóng: thanh ghi, RAM, `stall_F` (1 lần), `redirect_E` (2 lần trước halt), `forward_a_E` |
+| Lệnh | Số lệnh hoàn thành ở WB (`valid_W = 1`), tính cả NOP và `halt` |
+| Chu kỳ | Số cạnh lên xung nhịp |
+| Stall | Số chu kỳ `stall_F = 1` (load-use) |
+| Nhảy | Số lần chuyển hướng PC: BEQ rẽ hoặc JAL (`redirect_E = 1`), không tính `halt` |
+| CPI | Chu kỳ / Lệnh |
+| IPC | Lệnh / Chu kỳ = 1 / CPI |
 
-Các trường hợp trong `cpu_pipeline_hazards.asm`: forwarding MEM/WB cho rs1 và rs2, MEM và WB cùng ghi một thanh ghi, dữ liệu và địa chỉ SW được chuyển tiếp, load-use qua rs1 của lệnh tính toán, rs2 của R-type, dữ liệu (rs2) và địa chỉ (rs1) của SW, rs1 và rs2 của BEQ; không stall thừa với I-type (trường rs2 là immediate), JAL, LW ghi x0; BEQ rẽ và không rẽ, vòng lặp, JAL ghi thanh ghi liên kết, SW và lệnh ghi thanh ghi trên đường sai bị bỏ.
+### Công thức
 
-`tb_cpu_pipeline_hazard` chạy `hazard.hex`, chương trình cố ý không chèn NOP. Mở sóng và so với bảng (cũng có ở đầu file testbench):
+**Chu kỳ = Lệnh + 4 + 2 × Nhảy + Stall**
 
-| Trường hợp | Thanh ghi | Đúng ISA | Nếu thiếu | Xử lý bởi |
-|---|---|---|---|---|
-| Đọc sau ghi cách 1 lệnh | x2 | 6 | 1 | forwarding MEM → EX |
-| Đọc sau ghi cách 2 lệnh | x3 | 6 | 1 | forwarding WB → EX |
-| Đọc sau ghi cách 3 lệnh | x4 | 6 | 1 | forwarding WB → ID |
-| 2 lệnh ngay sau JAL | x6, x7 | 0 | 1 | flush |
-| Load-use cách 1 lệnh | x11 | 5 | 0 | stall + forwarding WB → EX |
-| 2 lệnh ngay sau BEQ rẽ | x13, x14 | 0 | 1 | flush |
+- **4**: chi phí lấp đầy pipeline. Lệnh đầu tiên cần 5 chu kỳ để tới WB; sau đó, nếu không có hazard, mỗi chu kỳ hoàn thành thêm 1 lệnh. Vậy N lệnh cần N + 4 chu kỳ.
+- **2 × Nhảy**: BEQ/JAL quyết định ở EX, khi đó 2 lệnh lấy nhầm đã ở IF và ID và bị flush, mất 2 chu kỳ.
+- **Stall**: mỗi load-use mất 1 chu kỳ.
+
+So sánh với CPU single-cycle theo mô hình lý thuyết, giả định 5 giai đoạn có độ trễ bằng nhau (T) và bỏ qua chi phí thanh ghi pipeline:
+
+- Single-cycle: mỗi lệnh 1 chu kỳ dài 5T → thời gian = Lệnh × 5T.
+- Pipeline: chu kỳ dài T → thời gian = Chu kỳ × T.
+- **Speedup = (Lệnh × 5T) / (Chu kỳ × T) = 5 × Lệnh / Chu kỳ = 5 × IPC**. Tối đa là 5 khi chương trình rất dài và không có hazard.
+
+### Kết quả
+
+| Chương trình | Lệnh | Chu kỳ | Stall | Nhảy | CPI | IPC | Speedup |
+|---|---|---|---|---|---|---|---|
+| basic | 6 | 10 | 0 | 0 | 1,67 | 0,60 | 3,00 |
+| hazard | 8 | 15 | 1 | 1 | 1,88 | 0,53 | 2,67 |
+| all_instr | 18 | 26 | 0 | 2 | 1,44 | 0,69 | 3,46 |
+| fibonacci | 74 | 98 | 0 | 10 | 1,32 | 0,76 | 3,78 |
+
+Phân tích chu kỳ theo công thức (chu kỳ mất = lấp đầy + flush + stall):
+
+| Chương trình | Lệnh | Lấp đầy | Flush (2 × Nhảy) | Stall | Tổng chu kỳ | Chu kỳ mất |
+|---|---|---|---|---|---|---|
+| basic | 6 | 4 | 0 | 0 | 10 | 4 (40 %) |
+| hazard | 8 | 4 | 2 | 1 | 15 | 7 (47 %) |
+| all_instr | 18 | 4 | 4 | 0 | 26 | 8 (31 %) |
+| fibonacci | 74 | 4 | 20 | 0 | 98 | 24 (24 %) |
+
+### Nhận xét
+
+- **Lấp đầy pipeline** là chi phí cố định 4 chu kỳ. Với chương trình ngắn như `basic` (6 lệnh) nó chiếm 40 % số chu kỳ, nên CPI = 1,67 dù không có hazard nào; chương trình càng dài thì phần này càng nhỏ và CPI tiến về 1.
+- **Flush do rẽ nhánh** là chi phí lớn nhất ở chương trình thật: 20/98 chu kỳ ở `fibonacci` (mỗi vòng lặp có một JAL quay lại). Muốn giảm thì phải quyết định rẽ nhánh sớm hơn (ở ID) hoặc đoán rẽ nhánh.
+- **Stall** chỉ xảy ra với load-use (1 lần ở `hazard`), mỗi lần 1 chu kỳ. Các trường hợp đọc ngay sau lệnh ghi khác đều được forwarding giải quyết mà không mất chu kỳ nào.
+- **Speedup lý thuyết 2,7–3,8** so với single-cycle, chưa tới 5 vì ba chi phí trên. Đây là con số lý tưởng: thực tế các tầng không trễ bằng nhau (chu kỳ pipeline bằng tầng chậm nhất) và thanh ghi pipeline thêm độ trễ, nên speedup thật thấp hơn.
+
+## Đọc dạng sóng `tb_cpu_pipeline_basic` bằng GTKWave
+
+```bash
+./simulation/run_pipeline.sh integration
+gtkwave simulation/vcd/tb_cpu_pipeline_basic.vcd
+```
+
+Kéo các tín hiệu (trong `tb_cpu_pipeline_basic` → `dut`): `clk`, `rst`, `pc_F`, `instr_F`, `valid_D`, `rd_D`, `valid_E`, `rd_E`, `valid_M`, `rd_M`, `valid_W`, `rd_W`, `wb_write_en`, `stall_F`, `flush_D`, `flush_E`, `u_rf.registers[1..6]`; và `perf.chu_ky`, `perf.lenh`. Đặt `pc_F` hiển thị hex, `rd_*` và thanh ghi hiển thị decimal.
+
+Cách đọc: rd của lệnh k là k (lệnh `addi xk`), nên nhìn `rd_D`, `rd_E`, `rd_M`, `rd_W` là biết lệnh nào đang ở tầng nào. Đọc giá trị ngay trước mỗi cạnh lên (reset nhả ở 20 ns, cạnh C1 ở 25 ns, mỗi chu kỳ 10 ns). Log của testbench in đúng bảng này:
+
+| Chu kỳ | Cạnh | IF | ID | EX | MEM | WB | Ghi về |
+|---|---|---|---|---|---|---|---|
+| C1 | 25 ns | 1 | – | – | – | – | |
+| C2 | 35 ns | 2 | 1 | – | – | – | |
+| C3 | 45 ns | 3 | 2 | 1 | – | – | |
+| C4 | 55 ns | 4 | 3 | 2 | 1 | – | |
+| C5 | 65 ns | 5 | 4 | 3 | 2 | 1 | x1 = 10 |
+| C6 | 75 ns | 6 | 5 | 4 | 3 | 2 | x2 = 20 |
+| C7 | 85 ns | – | 6 | 5 | 4 | 3 | x3 = 30 |
+| C8 | 95 ns | – | – | 6 | 5 | 4 | x4 = 40 |
+| C9 | 105 ns | – | – | – | 6 | 5 | x5 = 50 |
+| C10 | 115 ns | – | – | – | – | 6 | x6 = 60 |
+
+Điểm cần chỉ ra trên sóng:
+
+- **Chồng lấp**: các giá trị `rd_*` tạo thành đường chéo, mỗi chu kỳ mỗi lệnh tiến một tầng. Ở C5, cả 5 tầng đều có lệnh (5, 4, 3, 2, 1): CPU đang làm 5 lệnh cùng lúc.
+- **Vì sao 6 lệnh trong 10 chu kỳ**: lệnh 1 cần 5 chu kỳ đi qua 5 tầng (C1–C5). Từ đó mỗi chu kỳ một lệnh tới WB, `registers[k]` đổi ngay sau cạnh C(k + 4). Lệnh 6 xong ở C10: 6 + 4 = 10. Single-cycle cần 6 chu kỳ dài (6 × 5T = 30T), pipeline cần 10 chu kỳ ngắn (10T): nhanh gấp 3.
+- **Không hazard**: `stall_F`, `flush_D`, `flush_E` luôn bằng 0 vì 6 lệnh không phụ thuộc nhau và không có lệnh nhảy.
+- `perf.lenh` tăng 1 mỗi chu kỳ từ C5; khi `perf.chu_ky = 10` thì `perf.lenh = 6` và `perf.done` lên 1.
+
+Có thể xem tương tự `tb_cpu_pipeline_hazards.vcd`: `stall_F` lên 1 một chu kỳ ở cặp load-use, `redirect_E`/`flush_D`/`flush_E` lên 1 ở BEQ rẽ, `forward_a_E` = 10 và 01 ở các lệnh `addi x2`, `addi x3` (bảng thời điểm trong `docs/huong_dan_chay_va_xem_song.docx`).
 
 ## Lưu ý về thiết kế
 
-- `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`. Hai module này chỉ có testbench unit chỉ tạo dạng sóng (`tb_alu`, `tb_mux2_1`), và lỗi trong chúng không ảnh hưởng CPU pipeline (chỉ ảnh hưởng bản V1).
-- `valid_F` nối cố định mức 1, nhưng flush và stall tạo ra ô trống (`valid = 0`) bên trong pipeline. `tb_cpu_pipeline_hazards` kiểm rằng ô trống không ghi thanh ghi, không ghi RAM (SW và lệnh ghi thanh ghi trên đường sai).
-- Một số đường trong `forwarding_unit` không bao giờ dùng tới trong CPU ghép, chỉ `tb_forwarding_unit` kiểm được: chuyển tiếp PC + 4 của JAL từ MEM/WB (2 lệnh sau JAL luôn bị flush) và chặn chuyển tiếp LW từ MEM (load-use stall đã đợi trước).
+- `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`; lỗi trong hai module này không ảnh hưởng CPU pipeline.
+- `hazard.hex` chỉ giữ các trường hợp tiêu biểu nên không còn trường hợp riêng cho đọc cách 3 lệnh (forwarding WB → ID). Đường này vẫn được kiểm gián tiếp: tắt nó trong một bản sao RTL thì `tb_cpu_pipeline_hazards` và `all_instr` FAIL; và được kiểm riêng ở `tb_forwarding_unit`.
+- Một số đường trong `forwarding_unit` không bao giờ dùng tới trong CPU ghép, chỉ `tb_forwarding_unit` kiểm được: chuyển tiếp PC + 4 của JAL (2 lệnh sau JAL luôn bị flush) và chặn chuyển tiếp LW từ MEM (load-use stall đã đợi trước).
 - Khi thêm cổng mới vào một module, biên dịch với `iverilog -Wportbind` để tìm testbench quên nối: cổng vào bị hở mang giá trị `z` và có thể chạy "đúng" một cách tình cờ.
-- Bộ kiểm thử đã được thử bằng cách cố ý gài lỗi vào RTL:
-  - Lần 1: 10 lỗi (SLT không dấu, target sai, nối nhầm dây thanh ghi pipeline, sai bit immediate, ghi x0, bỏ điều kiện valid, ghi RAM khi reset…). Lần này làm khi integration và system còn tự kiểm tra.
-  - Lần 2: 25 lỗi trong phần hazard (đảo ưu tiên MEM/WB, bỏ WB → ID, so nhầm rs1/rs2, bỏ stall theo rs2 của R-type/BEQ hoặc rs1 của SW, stall thừa, không chèn ô trống, không xóa IF/ID hoặc ID/EX, stall thắng flush, PC không giữ, SW dùng dữ liệu chưa chuyển tiếp…). Mọi lỗi đều bị ít nhất một testbench tự kiểm tra phát hiện. Ba lỗi đầu tiên không bị phát hiện (bỏ stall theo rs2 của R-type, rs2 của BEQ, rs1 của SW) đã được bổ sung vào `cpu_pipeline_hazards.asm`.
-  - Hai lần trên làm khi còn nhóm `tb/verification/` (14 testbench tự kiểm tra từng module, đã bỏ vào 12/2026). Thử lại sau khi bỏ, với 7 lỗi trong module: 4 lỗi **không còn testbench nào phát hiện**, kể cả khi so kết quả chương trình system với ISS: `imm_generator` sai bit 0 immediate của SW (mọi chương trình đều dùng offset chia hết cho 4), `alu.v` SLT không dấu (`alu.v` không nằm trong CPU pipeline), `pipe_ex_mem` reset không xóa `mem_write_M`, `register_file` cho ghi x0 (bị che vì `pipeline_writeback` cũng chặn ghi x0). Thêm 1 lỗi (`pipeline_execute` SRL thành dịch số học) chỉ thấy được khi đọc kỹ sóng của `all_instr`. Các lỗi còn lại (SLT không dấu trong `pipeline_execute`, `data_memory` ghi ở địa chỉ lệch) vẫn bị `tb_cpu_pipeline_hazards` và `tb_data_memory` phát hiện. Muốn bắt lại các lỗi trên thì cần bổ sung vào testbench unit của module tương ứng.
+- Bộ kiểm thử integration và system chỉ so kết quả các chương trình trên. Lỗi trong một module mà các chương trình này không chạm tới (ví dụ bit 0 immediate của SW, vì mọi offset đều chia hết cho 4) phải được bắt ở kiểm thử đơn vị của module đó.

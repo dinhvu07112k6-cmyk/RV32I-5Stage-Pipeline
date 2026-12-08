@@ -8,14 +8,14 @@ Từ thư mục gốc repo, chạy bằng PowerShell sau khi cài Icarus Verilog
 powershell -ExecutionPolicy Bypass -File simulation/run_pipeline.ps1
 ```
 
-Nếu Icarus chưa có trong PATH, thêm `-IcarusBin "C:/iverilog/bin"` và thay bằng thư mục cài thực tế. Script chạy chín testbench, lưu log tại `simulation/<tên_test>.log` và dừng khi biên dịch hoặc kiểm thử thất bại. Thêm `-Vcd` để xuất waveform cho test PC và CPU.
+Nếu Icarus chưa có trong PATH, thêm `-IcarusBin "C:/iverilog/bin"` và thay bằng thư mục cài thực tế. Script chạy các testbench unit, integration, system, lưu log tại `simulation/logs/<tên_test>.log`, waveform tại `simulation/vcd/<tên_test>.vcd`, và in bảng hiệu năng ở cuối.
 
-Chương trình `programs/cpu_pipeline_hazards.asm` và `.hex` có 56 lệnh, chạy liên tiếp để kiểm tra forwarding, load-use và flush. Test CPU đối chiếu 32 thanh ghi, bộ nhớ, PC, số stall/redirect và reset giữa chương trình. Test độc lập bổ sung vẫn do người phụ trách kiểm thử thực hiện.
+`tb/integration/tb_cpu_pipeline_hazards.v` chạy `programs/pipeline/hazard.hex` (không chèn NOP) và đối chiếu thanh ghi, RAM, số stall và số lần nhảy để kiểm tra forwarding, load-use và flush. Chi tiết các kiểm thử ở `docs/pipeline_testplan.md`.
 
 ## 1. Phạm vi
 
 - Hướng dẫn chuẩn bị công cụ và chạy lại CPU single-cycle V1 trong repository.
-- Chương trình mẫu: `programs/cpu_v1.hex`; test tích hợp: `tb/integration/tb_cpu_top.v`.
+- Chương trình mẫu `programs/cpu_v1.hex` và test tích hợp `tb/integration/tb_cpu_top.v` đã được lưu ở tag `v1-single-cycle` (`git checkout v1-single-cycle`).
 - Dành cho người muốn lấy mã nguồn, chạy chương trình kiểm thử và kiểm tra kết quả mô phỏng.
 
 ## 2. Chuẩn bị công cụ và mã nguồn

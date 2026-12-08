@@ -3,26 +3,22 @@
 #
 #   ./simulation/run_pipeline.sh                  # chạy cả 3 nhóm
 #   ./simulation/run_pipeline.sh unit system      # một hoặc vài nhóm: unit | integration | system
-#   ./simulation/run_pipeline.sh --vcd integration    # 2 testbench tự kiểm tra cũng ghi dạng sóng
 #
 # Một testbench FAIL khi biên dịch lỗi, vvp thoát khác 0 ($fatal), hoặc log có dòng
 #   "[FAIL]", "FAIL:", "RESULT: FAIL", "TESTS FAILED".
-# Các nhóm: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng
-#   được báo OK. Mở sóng: gtkwave simulation/vcd/<tên>.vcd rồi so với giá trị mong đợi
-#   ghi ở đầu mỗi file testbench.
-# system: testbench in dòng "PERF ..." (số lệnh, chu kỳ, CPI); script gom lại thành bảng hiệu năng ở cuối.
+# integration, system: mỗi testbench tự so kết quả và in "RESULT: PASS ..." hoặc "RESULT: FAIL ...",
+#   đồng thời ghi sóng simulation/vcd/<tên>.vcd (mở: gtkwave simulation/vcd/<tên>.vcd).
+# unit: in dòng PASS của testbench nếu có; testbench chỉ tạo dạng sóng được báo OK.
+# Testbench có bộ đếm hiệu năng in dòng "PERF ..."; script gom lại thành bảng hiệu năng ở cuối.
 # Log: simulation/logs/<tên>.log. Cảnh báo "$readmemh ... Not enough words" là bình thường
 # (chương trình ngắn hơn 256 ô nhớ).
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 
-DEFINES=()
-PLUSARGS=()
 GROUPS_TO_RUN=()
 for arg in "$@"; do
     case "$arg" in
-        --vcd)   DEFINES+=(-DVCD); PLUSARGS+=(+vcd); mkdir -p simulation/vcd ;;
         unit|integration|system) GROUPS_TO_RUN+=("$arg") ;;
         *) echo "Tham số không hợp lệ: $arg"; exit 2 ;;
     esac
@@ -48,11 +44,11 @@ for group in "${GROUPS_TO_RUN[@]}"; do
         out="simulation/build/$top.out"
         log="simulation/logs/$top.log"
         printf "  %-32s " "$top"
-        if ! iverilog -g2012 "${DEFINES[@]}" -s "$top" -o "$out" "${RTL_FILES[@]}" "$test" > "$log" 2>&1; then
+        if ! iverilog -g2012 -s "$top" -o "$out" "${RTL_FILES[@]}" "$test" > "$log" 2>&1; then
             echo "COMPILE FAIL (xem $log)"
             fail=$((fail + 1)); failed_tests+=("$top"); continue
         fi
-        vvp -n "$out" "${PLUSARGS[@]}" >> "$log" 2>&1
+        vvp -n "$out" >> "$log" 2>&1
         status=$?
         while IFS= read -r line; do perf_lines+=("$line"); done < <(grep -a '^PERF' "$log")
         result=$(grep -a -m1 '^RESULT: PASS' "$log")
@@ -75,14 +71,15 @@ done
 
 if [ ${#perf_lines[@]} -ne 0 ]; then
     echo "=================================================================="
-    echo "  HIỆU NĂNG (đếm tới khi halt tới WB; chu kỳ = lệnh + 4 + 2 x nhảy + stall)"
-    echo "  Chương trình                 Lệnh   NOP  Chu kỳ  Stall  Nhảy    CPI  CPI có ích"
+    echo "  HIỆU NĂNG (chu kỳ = lệnh + 4 + 2 x nhảy + stall)"
+    echo "  Speedup lý thuyết so với single-cycle = 5 x lệnh / chu kỳ (5 tầng trễ bằng nhau)"
+    echo "  Chương trình     Lệnh  Chu kỳ  Stall  Nhảy    CPI    IPC  Speedup"
     printf '%s\n' "${perf_lines[@]}" | awk '
         !/lenh=/ { print "  " $0; next }
         {
             name = $0; sub(/^PERF /, "", name); sub(/: lenh=.*/, "", name)
             for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
-            printf "  %-26s %6s %5s %7s %6s %5s %6s %11s\n", name, v["lenh"], v["nop"], v["chu_ky"], v["stall"], v["nhay"], v["CPI"], v["CPI_co_ich"]
+            printf "  %-14s %6s %7s %6s %5s %6s %6s %8.2f\n", name, v["lenh"], v["chu_ky"], v["stall"], v["nhay"], v["CPI"], v["IPC"], 5 * v["lenh"] / v["chu_ky"]
         }'
 fi
 echo "=================================================================="

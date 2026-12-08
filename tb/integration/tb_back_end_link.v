@@ -1,18 +1,18 @@
 `timescale 1ns/1ps
 
 // Nối ID/EX -> EX -> MEM -> WB với vòng ghi về WB -> Register File -> ID. Testbench giả làm bộ giải mã.
-// Kiểm: kết quả ghi về đọc lại được ở ID; SW rồi LW cùng địa chỉ; JAL ghi PC + 4. Không có forwarding
-//   nên lệnh đọc phải cách lệnh ghi 3 NOP (lý do cần forwarding).
+// Mục tiêu: luồng dữ liệu: 3 nguồn ghi về (ALU, RAM, PC + 4) đi đúng tới Register File, và kết quả ghi về
+//   đọc lại được ở ID. Không có forwarding nên lệnh đọc phải cách lệnh ghi 3 NOP (lý do cần forwarding).
+// Đầu vào: addi x1, x0, 5; 3 NOP; addi x2, x1, 1; sw x1, 8(x0); lw x3, 8(x0); jal x4; 4 NOP.
 // Sóng: simulation/vcd/tb_back_end_link.vcd
-//   sau cạnh   sự kiện                                        kết quả
-//   45 ns      addi x1 ở WB: rd_W = 1, write_data_W = 5       x1 = 5 (sau cạnh 55 ns)
-//   65 ns      addi x5 ở ID đọc x1: rs1_value_D = 5
-//   85 ns      addi x5 ở WB: rd_W = 5, write_data_W = 6       x5 = 6 (sau cạnh 95 ns)
-//   125 ns     sw ở MEM ghi RAM[8] ở chính cạnh này           memory[2] = 6
-//   135 ns     lw ở WB: rd_W = 6, write_data_W = 6            x6 = 6 (sau cạnh 145 ns)
-//   155 ns     add x7 ở ID đọc x6: rs1_value_D = 6
-//   175 ns     add ở WB: rd_W = 7, write_data_W = 0xC         x7 = 12 (sau cạnh 185 ns)
-//   185 ns     jal ở WB: rd_W = 8, write_data_W = 0x3C        x8 = 0x3C (sau cạnh 195 ns)
+//   khoảng (ns)  sự kiện                                          kết quả
+//   45-55        addi x1 ở WB: rd_W = 1, write_data_W = 5         x1 = 5 ở cạnh 55 ns
+//   60-70        addi x2 ở ID đọc x1: rs1_value_D = 5             (đã cách 3 NOP nên đọc được giá trị mới)
+//   85-95        addi x2 ở WB: rd_W = 2, write_data_W = 6         x2 = 6 ở cạnh 95 ns
+//   85-95        sw ở MEM: mem_write_M = 1                        memory[2] (địa chỉ 8) = 5 ở cạnh 95 ns
+//   105-115      lw ở WB: rd_W = 3, write_data_W = 5              x3 = 5 ở cạnh 115 ns
+//   115-125      jal ở WB: rd_W = 4, write_data_W = 0x20          x4 = 0x20 ở cạnh 125 ns
+// PASS khi cuối cùng: x1 = 5, x2 = 6, memory[2] (địa chỉ 8) = 5, x3 = 5, x4 = 0x20.
 module tb_back_end_link;
     //==================== Tín hiệu ====================
     reg         clk = 0, rst = 1;
@@ -110,11 +110,23 @@ module tb_back_end_link;
     endtask
     // Viết kịch bản như hợp ngữ: sw(rs2, imm, rs1) = sw rs2, imm(rs1).
     task addi(input [4:0] rd, rs1, input [31:0] imm); id(1, rd, rs1, 0, imm, 5'b10001, 0); endtask
-    task add (input [4:0] rd, rs1, rs2);              id(1, rd, rs1, rs2, 0, 5'b00001, 0); endtask
     task sw  (input [4:0] rs2, input [31:0] imm, input [4:0] rs1); id(1, 0, rs1, rs2, imm, 5'b10010, 0); endtask
     task lw  (input [4:0] rd, input [31:0] imm, input [4:0] rs1);  id(1, rd, rs1, 0, imm, 5'b10101, 1); endtask
     task jal (input [4:0] rd);                        id(1, rd, 0, 0, 8, 5'b01001, 2); endtask
     task nop;                                         id(0, 0, 0, 0, 0, 5'b00000, 0); endtask
+
+    //==================== Đối chiếu thanh ghi và bộ nhớ ====================
+    integer errors = 0;
+    // Tên phép kiểm tra viết không dấu: Icarus làm hỏng chữ có dấu khi truyền chuỗi qua task.
+    task check(input [31:0] actual, input [31:0] expected, input [8*40-1:0] name);
+        begin
+            if (actual === expected) $display("  %0s = %0d (mong đợi %0d) OK", name, actual, expected);
+            else begin
+                $display("FAIL: %0s = %0d, mong đợi %0d", name, actual, expected);
+                errors = errors + 1;
+            end
+        end
+    endtask
 
     //==================== Kịch bản ====================
     integer i;
@@ -123,15 +135,22 @@ module tb_back_end_link;
         $dumpvars(0, tb_back_end_link);
         // Mảng phải khai báo từng ô mới hiện trên sóng.
         for (i = 0; i < 4; i = i + 1)  $dumpvars(0, u_dmem.memory[i]);
-        for (i = 0; i < 9; i = i + 1)  $dumpvars(0, u_rf.registers[i]);
+        for (i = 0; i < 5; i = i + 1)  $dumpvars(0, u_rf.registers[i]);
         #10 rst = 0;
-        addi(1, 0, 5);  nop; nop; nop;     // x1 = 5
-        addi(5, 1, 1);  nop; nop; nop;     // x5 = x1 + 1 = 6
-        sw(5, 8, 0);                       // RAM[8] = x5 (memory[2])
-        lw(6, 8, 0);    nop; nop; nop;     // x6 = RAM[8]
-        add(7, 6, 5);                      // x7 = x6 + x5 = 12
-        jal(8);                            // x8 = pc + 4 = 0x3C
+        addi(1, 0, 5);  nop; nop; nop;     // 0x00: x1 = 5 (nguồn ALU); 3 NOP chờ x1 ghi về
+        addi(2, 1, 1);                     // 0x10: đọc x1 ở ID: x2 = x1 + 1 = 6
+        sw(1, 8, 0);                       // 0x14: memory[2] (địa chỉ 8) = x1 = 5
+        lw(3, 8, 0);                       // 0x18: x3 = memory[2] (địa chỉ 8) = 5 (nguồn RAM)
+        jal(4);                            // 0x1C: x4 = PC + 4 = 0x20 (nguồn PC + 4)
         nop; nop; nop; nop;                // chờ jal đi hết tới WB
-        #10 $finish;
+        #10;
+        check(u_rf.registers[1], 5,  "x1 (addi, nguon ALU)");
+        check(u_rf.registers[2], 6,  "x2 (addi doc lai x1)");
+        check(u_dmem.memory[2],  5,  "memory[2] (dia chi 8, sw)");
+        check(u_rf.registers[3], 5,  "x3 (lw, nguon RAM)");
+        check(u_rf.registers[4], 32, "x4 (jal, PC + 4 = 0x20)");
+        if (errors == 0) $display("RESULT: PASS tb_back_end_link thanh ghi và RAM đúng");
+        else             $display("RESULT: FAIL tb_back_end_link %0d lỗi", errors);
+        $finish;
     end
 endmodule

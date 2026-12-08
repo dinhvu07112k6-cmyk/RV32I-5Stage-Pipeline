@@ -43,11 +43,10 @@ RV32I-5Stage-Pipeline/
 │   └── pipeline/                  # RTL riêng của CPU ID6
 ├── tb/
 │   ├── unit/                      # Kiểm thử module cơ bản
-│   ├── integration/
-│   │   └── tb_cpu_top.v           # Kiểm thử tích hợp CPU
-│   └── system/                    # Thư mục kiểm thử hệ thống
+│   ├── integration/               # 4 testbench tích hợp CPU pipeline
+│   └── system/                    # 2 testbench hệ thống + perf_monitor.vh
 ├── programs/
-│   └── cpu_v1.hex                 # Chương trình mã máy kiểm thử
+│   └── pipeline/                  # basic, hazard, all_instr, fibonacci (.hex)
 ├── docs/
 │   ├── README.md
 │   ├── module_interface.md

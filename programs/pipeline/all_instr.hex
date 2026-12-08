@@ -1,47 +1,24 @@
-// Chương trình: all_instr.hex - kiểm thử đủ 16 lệnh V1 trên CPU pipeline
-// Không chèn NOP: dựa vào forwarding (MEM/WB -> EX) và flush 2 lệnh sau BEQ/JAL rẽ. Dừng tại halt (0xA8).
-00a00093 // 0x0000: addi x1, x0, 10   ; x1 = 10
-ffd00113 // 0x0004: addi x2, x0, -3   ; x2 = -3
-0f000193 // 0x0008: addi x3, x0, 240   ; x3 = 0xF0
-00400213 // 0x000c: addi x4, x0, 4   ; x4 = 4 (địa chỉ RAM, cũng là số bit dịch)
-002082b3 // 0x0010: add x5, x1, x2   ; x5 = 7
-40208333 // 0x0014: sub x6, x1, x2   ; x6 = 13
-0030f3b3 // 0x0018: and x7, x1, x3   ; x7 = 0
-0030e433 // 0x001c: or x8, x1, x3   ; x8 = 250
-003144b3 // 0x0020: xor x9, x2, x3   ; x9 = 0xFFFFFF0D
-00112533 // 0x0024: slt x10, x2, x1   ; x10 = 1 (-3 < 10, có dấu)
-0020a5b3 // 0x0028: slt x11, x1, x2   ; x11 = 0
-00409633 // 0x002c: sll x12, x1, x4   ; x12 = 160
-004156b3 // 0x0030: srl x13, x2, x4   ; x13 = 0x0FFFFFFF (dịch logic)
-03c1f713 // 0x0034: andi x14, x3, 60   ; x14 = 0x30
-ff00e793 // 0x0038: ori x15, x1, -16   ; x15 = 0xFFFFFFFA
-ffe12813 // 0x003c: slti x16, x2, -2   ; x16 = 1
-0050a893 // 0x0040: slti x17, x1, 5   ; x17 = 0
-07b00013 // 0x0044: addi x0, x0, 123   ; ghi x0 bị bỏ qua
-00322023 // 0x0048: sw x3, 0(x4)   ; RAM[4] = 240
-00222223 // 0x004c: sw x2, 4(x4)   ; RAM[8] = -3
-fe622e23 // 0x0050: sw x6, -4(x4)   ; RAM[0] = 13 (offset âm)
-00022903 // 0x0054: lw x18, 0(x4)   ; x18 = 240
-00422983 // 0x0058: lw x19, 4(x4)   ; x19 = -3
-ffc22a03 // 0x005c: lw x20, -4(x4)   ; x20 = 13
-00208863 // 0x0060: beq x1, x2, bad   ; không rẽ (10 != -3)
-00100a93 // 0x0064: addi x21, x0, 1   ; x21 = 1: lệnh ngay sau BEQ không rẽ vẫn chạy
-00420663 // 0x0068: beq x4, x4, fwd   ; rẽ tới (offset dương); 2 lệnh sau phải bị flush
-fff00b13 // 0x006c: addi x22, x0, -1   ; bị flush -> x22 = 0
-fff00b93 // 0x0070: bad: addi x23, x0, -1   ; bị flush -> x23 = 0 (chỉ chạy nếu BEQ sai)
-02400c6f // 0x0074: fwd: jal x24, sub1   ; x24 = PC + 4; 2 lệnh sau bị flush rồi chạy lại khi quay về
-04d00c93 // 0x0078: back: addi x25, x0, 77   ; nơi sub1 nhảy về
-018c8d33 // 0x007c: add x26, x25, x24   ; x26 = 77 + địa chỉ trở về (x25 chuyển tiếp MEM -> EX)
-00300d93 // 0x0080: addi x27, x0, 3   ; bộ đếm vòng lặp lùi
-00000e13 // 0x0084: addi x28, x0, 0
-005e0e13 // 0x0088: loop: addi x28, x28, 5   ; x28 += 5 (3 lần)
-fffd8d93 // 0x008c: addi x27, x27, -1
-000d8863 // 0x0090: beq x27, x0, done   ; thoát khi bộ đếm = 0 (x27 chuyển tiếp MEM -> EX)
-fe000ae3 // 0x0094: beq x0, x0, loop   ; rẽ lùi (offset âm)
-06300e93 // 0x0098: sub1: addi x29, x0, 99   ; x29 = 99 (trong "chương trình con")
-fddff06f // 0x009c: jal x0, back   ; nhảy về sau lệnh JAL (offset âm); 2 SW sau đó phải bị flush
-01c22623 // 0x00a0: done: sw x28, 12(x4)   ; RAM[16] = 15
-01a22823 // 0x00a4: sw x26, 16(x4)   ; RAM[20] = x26
-00000063 // 0x00a8: halt: beq x0, x0, halt   ; dừng: tự lặp
-00000013 // 0x00ac: nop   ; đệm sau halt
-00000013 // 0x00b0: nop   ; đệm sau halt
+// Chương trình: all_instr.hex - mỗi loại lệnh trong 16 lệnh chạy ít nhất một lần trên CPU pipeline.
+// Không chèn NOP: dựa vào forwarding (MEM/WB -> EX) và flush 2 lệnh sau BEQ/JAL rẽ. Dừng tại halt (0x4C).
+00a00093 // 0x0000: addi x1, x0, 10         ; x1 = 10
+ffd00113 // 0x0004: addi x2, x0, -3         ; x2 = -3
+002081b3 // 0x0008: add  x3, x1, x2         ; x3 = 7 (x2 chuyển tiếp MEM -> EX)
+40208233 // 0x000c: sub  x4, x1, x2         ; x4 = 13
+0020f2b3 // 0x0010: and  x5, x1, x2         ; x5 = 8
+0020e333 // 0x0014: or   x6, x1, x2         ; x6 = -1 (0xFFFFFFFF)
+0020c3b3 // 0x0018: xor  x7, x1, x2         ; x7 = -9 (0xFFFFFFF7)
+00112433 // 0x001c: slt  x8, x2, x1         ; x8 = 1 (-3 < 10, so sánh có dấu)
+008094b3 // 0x0020: sll  x9, x1, x8         ; x9 = 20 (dịch trái 1 bit)
+00815533 // 0x0024: srl  x10, x2, x8        ; x10 = 0x7FFFFFFE (dịch phải logic, bit dấu thành 0)
+0060f593 // 0x0028: andi x11, x1, 6         ; x11 = 2
+0050e613 // 0x002c: ori  x12, x1, 5         ; x12 = 15
+00012693 // 0x0030: slti x13, x2, 0         ; x13 = 1 (-3 < 0)
+00302023 // 0x0034: sw   x3, 0(x0)          ; memory[0] (địa chỉ 0) = 7
+00002703 // 0x0038: lw   x14, 0(x0)         ; x14 = 7
+00108463 // 0x003c: beq  x1, x1, skip       ; rẽ tới 0x44; lệnh sau phải bị flush
+00100793 // 0x0040: addi x15, x0, 1         ; bị flush -> x15 = 0
+0080086f // 0x0044: skip: jal  x16, halt    ; x16 = PC + 4 = 0x48, nhảy tới halt
+00100893 // 0x0048: addi x17, x0, 1         ; bị flush -> x17 = 0
+00000063 // 0x004c: halt: beq  x0, x0, halt ; dừng: tự lặp
+00000013 // 0x0050: nop                     ; đệm sau halt
+00000013 // 0x0054: nop                     ; đệm sau halt

@@ -1,21 +1,16 @@
-// Chương trình: fibonacci.hex - ghi 10 số Fibonacci 0,1,1,2,3,5,8,13,21,34 vào RAM[0..36]
-// Không chèn NOP: dựa vào forwarding (MEM/WB -> EX) và flush 2 lệnh sau BEQ/JAL rẽ. Dừng tại halt (0x40).
-00000093 // 0x0000: addi x1, x0, 0   ; a = F(0)
-00100113 // 0x0004: addi x2, x0, 1   ; b = F(1)
-00000293 // 0x0008: addi x5, x0, 0   ; con trỏ RAM
-02800213 // 0x000c: addi x4, x0, 40   ; địa chỉ kết thúc = 10 số x 4 byte
-0012a023 // 0x0010: sw x1, 0(x5)   ; RAM[0] = F(0) (x5 chuyển tiếp WB -> EX)
-0022a223 // 0x0014: sw x2, 4(x5)   ; RAM[4] = F(1)
-00828293 // 0x0018: addi x5, x5, 8   ; con trỏ = 8
-002083b3 // 0x001c: loop: add x7, x1, x2   ; F(n) = a + b
-002000b3 // 0x0020: add x1, x0, x2   ; a = b
-00700133 // 0x0024: add x2, x0, x7   ; b = F(n) (x7 chuyển tiếp WB -> EX)
-0072a023 // 0x0028: sw x7, 0(x5)   ; RAM[con trỏ] = F(n)
-00428293 // 0x002c: addi x5, x5, 4   ; con trỏ += 4
-00428463 // 0x0030: beq x5, x4, done   ; đủ 10 số thì thoát (x5 chuyển tiếp MEM -> EX)
-fe9ff06f // 0x0034: jal x0, loop   ; quay lại; 2 lệnh lấy nhầm sau đó (lw, lw) phải bị flush
-ffc2a403 // 0x0038: done: lw x8, -4(x5)   ; x8 = F(9) = 34 đọc lại từ RAM[36]
-01402483 // 0x003c: lw x9, 20(x0)   ; x9 = F(5) = 5 đọc lại từ RAM[20]
-00000063 // 0x0040: halt: beq x0, x0, halt   ; dừng: tự lặp
-00000013 // 0x0044: nop   ; đệm sau halt
-00000013 // 0x0048: nop   ; đệm sau halt
+// Chương trình: fibonacci.hex - ghi 10 số Fibonacci 0,1,1,2,3,5,8,13,21,34 vào memory[0..9] (địa chỉ 0, 4, ..., 36).
+// Mỗi vòng lặp ghi a ra RAM rồi tính (a, b) = (b, a + b). Không chèn NOP: dựa vào forwarding và flush. Dừng tại halt (0x2C).
+00000093 // 0x0000: addi x1, x0, 0        ; a = F(0) = 0
+00100113 // 0x0004: addi x2, x0, 1        ; b = F(1) = 1
+00000293 // 0x0008: addi x5, x0, 0        ; con trỏ = địa chỉ 0
+02800213 // 0x000c: addi x4, x0, 40       ; địa chỉ kết thúc = 10 số x 4 byte
+0012a023 // 0x0010: loop: sw x1, 0(x5)    ; memory[con trỏ / 4] = a
+002083b3 // 0x0014: add  x7, x1, x2       ; c = a + b
+002000b3 // 0x0018: add  x1, x0, x2       ; a = b
+00700133 // 0x001c: add  x2, x0, x7       ; b = c (x7 chuyển tiếp WB -> EX)
+00428293 // 0x0020: addi x5, x5, 4        ; con trỏ += 4
+00428463 // 0x0024: beq  x5, x4, halt     ; đủ 10 số thì thoát (x5 chuyển tiếp MEM -> EX)
+fe9ff06f // 0x0028: jal  x0, loop         ; quay lại; 2 lệnh lấy nhầm sau đó phải bị flush
+00000063 // 0x002c: halt: beq x0, x0, halt; dừng: tự lặp
+00000013 // 0x0030: nop                   ; đệm sau halt
+00000013 // 0x0034: nop                   ; đệm sau halt

@@ -66,6 +66,8 @@ Các file .out và .vcd là kết quả sinh ra khi chạy, không cần đưa v
 
 ## Chương trình programs/cpu_v1.hex (32 lệnh)
 
+File này đã bỏ khỏi nhánh chính; xem ở tag `v1-single-cycle`.
+
 | PC | Lệnh |
 |---:|---|
 | 0 | ADDI x1,x0,10 |

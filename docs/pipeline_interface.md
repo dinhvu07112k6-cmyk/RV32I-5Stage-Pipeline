@@ -33,9 +33,9 @@ tb/
 │   ├── tb_forwarding_unit.v      — Tùng (PR #23)
 │   ├── tb_load_use_stall_unit.v   — Tùng (PR #23)
 │   └── tb_control_flush_unit.v    — Tùng (PR #23)
-└── integration/
-    ├── tb_pipeline_pc.v           — Vũ (chọn, giữ và cập nhật PC)
-    └── tb_cpu_pipeline_hazards.v  — Vũ (test ghép); Phú kiểm thử độc lập
+└── integration/                   — Phú (xem docs/pipeline_testplan.md)
+    ├── tb_front_end_link.v, tb_back_end_link.v, tb_cpu_pipeline_basic.v
+    └── tb_cpu_pipeline_hazards.v  — Vũ (test ghép), rút gọn dùng programs/pipeline/hazard.hex
 ```
 
 Mỗi người viết module và kiểm thử đơn vị tương ứng theo bảng cổng bên dưới.

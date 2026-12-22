@@ -16,7 +16,7 @@ Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-Icar
 
 Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0, hoặc log có dòng `FAIL:` / `RESULT: FAIL`. Mỗi testbench integration và system in từng phép so (`... OK` hoặc `FAIL: ... mong đợi ...`) rồi một dòng `RESULT: PASS <tên> ...` hoặc `RESULT: FAIL <tên> <số lỗi>`. Cảnh báo `$readmemh ... Not enough words` (chương trình ngắn hơn 256 ô nhớ) và `VCD warning: array word ...` là bình thường.
 
-Kết quả lần chạy gần nhất: 23 testbench (17 unit, 4 integration, 2 system), **23 PASS, 0 FAIL**.
+Kết quả lần chạy gần nhất (22/12/2026): 23 testbench (17 unit, 4 integration, 2 system), **23 PASS, 0 FAIL**.
 
 ## Các mức kiểm thử
 
@@ -40,18 +40,16 @@ Chương trình dùng (`programs/pipeline/`): `basic.hex`, `hazard.hex`, `all_in
 
 Hai testbench đầu cố ý **không** có phần hazard để thấy vấn đề mà phần hazard giải quyết: `tb_front_end_link` cho thấy 2 lệnh lấy nhầm vẫn tới EX (cần flush), `tb_back_end_link` cho thấy lệnh đọc phải cách lệnh ghi 3 lệnh (cần forwarding). Hai testbench sau chạy trên CPU hoàn chỉnh.
 
-`tb_cpu_pipeline_hazards`: mỗi trường hợp ghi vào một thanh ghi riêng. Nếu cơ chế xử lý không hoạt động, thanh ghi đó ra giá trị ở cột "Nếu thiếu", nên đọc log là biết cơ chế nào hỏng.
+`tb_cpu_pipeline_hazards`: mỗi trường hợp ghi vào một thanh ghi riêng. Thanh ghi nào sai thì đọc log là biết cơ chế xử lý nào hỏng.
 
-| Trường hợp | Thanh ghi | Mong đợi | Nếu thiếu | Xử lý bởi |
-|---|---|---|---|---|
-| Ghi x1 = 5 | x1 | 5 | | |
-| Đọc x1 ngay sau lệnh ghi (cách 1 lệnh) | x2 | 6 | 1 | forwarding MEM → EX (`forward_a_E = 10`) |
-| Đọc x1 cách 2 lệnh | x3 | 7 | 2 | forwarding WB → EX (`forward_a_E = 01`) |
-| LW rồi dùng ngay (load-use) | x5 | 6 | 0 | stall 1 chu kỳ (`stall_F = 1`) rồi forwarding WB → EX |
-| 2 lệnh ngay sau BEQ rẽ | x6, x7 | 0 | 1 | flush (`redirect_E = 1`) |
-| Số chu kỳ stall / số lần nhảy | | 1 / 1 | | chỉ stall khi thật sự có load-use |
-
-Cột "Nếu thiếu" là giá trị đo được khi gài lỗi vào một bản sao RTL (không sửa `rtl/`): tắt forwarding MEM → EX thì x2 = 1; tắt forwarding WB → EX thì x3 = 2 (và x5 = 1); tắt stall thì x5 = 0 và số stall = 0; tắt flush thì x6 = x7 = 1. Ngoài ra cộng sai địa chỉ đích làm `tb_front_end_link` FAIL, chương trình không tới `halt` làm testbench FAIL hết giờ.
+| Trường hợp | Thanh ghi | Mong đợi | Xử lý bởi |
+|---|---|---|---|
+| Ghi x1 = 5 | x1 | 5 | |
+| Đọc x1 ngay sau lệnh ghi (cách 1 lệnh) | x2 | 6 | forwarding MEM → EX (`forward_a_E = 10`) |
+| Đọc x1 cách 2 lệnh | x3 | 7 | forwarding WB → EX (`forward_a_E = 01`) |
+| LW rồi dùng ngay (load-use) | x5 | 6 | stall 1 chu kỳ (`stall_F = 1`) rồi forwarding WB → EX |
+| 2 lệnh ngay sau BEQ rẽ | x6, x7 | 0 | flush (`redirect_E = 1`) |
+| Số chu kỳ stall / số lần nhảy | | 1 / 1 | chỉ stall khi thật sự có load-use |
 
 ## Kiểm thử hệ thống
 
@@ -165,7 +163,7 @@ Có thể xem tương tự `tb_cpu_pipeline_hazards.vcd`: `stall_F` lên 1 một
 ## Lưu ý về thiết kế
 
 - `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`; lỗi trong hai module này không ảnh hưởng CPU pipeline.
-- `hazard.hex` chỉ giữ các trường hợp tiêu biểu nên không còn trường hợp riêng cho đọc cách 3 lệnh (forwarding WB → ID). Đường này vẫn được kiểm gián tiếp: tắt nó trong một bản sao RTL thì `tb_cpu_pipeline_hazards` và `all_instr` FAIL; và được kiểm riêng ở `tb_forwarding_unit`.
+- `hazard.hex` chỉ giữ các trường hợp tiêu biểu nên không còn trường hợp riêng cho đọc cách 3 lệnh (forwarding WB → ID). Đường này được kiểm riêng ở `tb_forwarding_unit`.
 - Một số đường trong `forwarding_unit` không bao giờ dùng tới trong CPU ghép, chỉ `tb_forwarding_unit` kiểm được: chuyển tiếp PC + 4 của JAL (2 lệnh sau JAL luôn bị flush) và chặn chuyển tiếp LW từ MEM (load-use stall đã đợi trước).
 - Khi thêm cổng mới vào một module, biên dịch với `iverilog -Wportbind` để tìm testbench quên nối: cổng vào bị hở mang giá trị `z` và có thể chạy "đúng" một cách tình cờ.
 - Bộ kiểm thử integration và system chỉ so kết quả các chương trình trên. Lỗi trong một module mà các chương trình này không chạm tới (ví dụ bit 0 immediate của SW, vì mọi offset đều chia hết cho 4) phải được bắt ở kiểm thử đơn vị của module đó.

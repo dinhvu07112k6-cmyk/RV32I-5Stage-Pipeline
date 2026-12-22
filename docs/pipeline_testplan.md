@@ -16,7 +16,7 @@ Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-Icar
 
 Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0, hoặc log có dòng `FAIL:` / `RESULT: FAIL`. Mỗi testbench integration và system in từng phép so (`... OK` hoặc `FAIL: ... mong đợi ...`) rồi một dòng `RESULT: PASS <tên> ...` hoặc `RESULT: FAIL <tên> <số lỗi>`. Cảnh báo `$readmemh ... Not enough words` (chương trình ngắn hơn 256 ô nhớ) và `VCD warning: array word ...` là bình thường.
 
-Kết quả lần chạy gần nhất (22/12/2026): 24 testbench (18 unit, 4 integration, 2 system), **23 PASS, 1 FAIL**. Testbench FAIL là `tb/unit/tb_control_flush_unit ( original ).v`, bản cũ giữ lại để đối chiếu: script lấy tên file làm tên module gốc, nhưng module bên trong tên `tb_control_flush_unit`, nên báo lỗi biên dịch. Toàn bộ integration và system đều PASS.
+Kết quả lần chạy gần nhất (22/12/2026): 23 testbench (17 unit, 4 integration, 2 system), **23 PASS, 0 FAIL**.
 
 ## Các mức kiểm thử
 

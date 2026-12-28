@@ -10,7 +10,6 @@
 
 ## Tài liệu đính kèm
 
-- [Báo cáo dự án (PDF)](Báo_Cáo_KTMT.pdf)
 - [Hướng dẫn chạy và xem dạng sóng (Word)](huong_dan_chay_va_xem_song.docx)
 - [Kịch bản kiểm thử (Word)](kich_ban_kiem_thu.docx)
 

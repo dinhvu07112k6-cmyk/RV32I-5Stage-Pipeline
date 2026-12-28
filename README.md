@@ -72,8 +72,7 @@ RV32I-5Stage-Pipeline/
     ├── pipeline_interface.md         # Giao diện các module pipeline
     ├── pipeline_testplan.md          # Phạm vi và tiêu chí kiểm thử
     ├── huong_dan_chay_va_xem_song.docx
-    ├── kich_ban_kiem_thu.docx
-    └── Báo_Cáo_KTMT.pdf
+    └── kich_ban_kiem_thu.docx
 ```
 
 ## 4. Tập lệnh hỗ trợ
@@ -109,7 +108,6 @@ Script in kết quả ra terminal và lưu log trong `simulation/logs/`. Dùng G
 - [Chuẩn bị công cụ và chạy từng nhóm kiểm thử](docs/huong_dan_su_dung.md)
 - [Đọc log, dạng sóng và chỉ số hiệu năng](simulation/README.md)
 - [Danh mục tài liệu kỹ thuật và kiểm thử](docs/README.md)
-- [Báo cáo dự án](docs/Báo_Cáo_KTMT.pdf)
 
 ## 7. Quy định làm việc chung
 

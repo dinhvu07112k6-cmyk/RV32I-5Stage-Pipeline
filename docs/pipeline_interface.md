@@ -3,42 +3,24 @@
 ## 1. Quy ước chung
 
 - Hậu tố `_F`, `_D`, `_E`, `_M`, `_W` ứng với IF, ID, EX, MEM, WB.
-- Bốn thanh ghi tầng có hai đầu vào 1 bit `clk` và `rst`. Chốt toàn bộ đầu vào tại cạnh lên. Reset đồng bộ mức 1 đưa tất cả đầu ra về 0.
+- Bốn thanh ghi tầng có hai đầu vào 1 bit `clk` và `rst`. Ở chế độ bình thường, mỗi thanh ghi chốt dữ liệu tại cạnh lên. Reset đồng bộ mức 1 đưa tất cả đầu ra về 0.
 - `valid=1` là lệnh hợp lệ, `valid=0` là ô trống. Top nối `valid_F` mức 1. Forwarding, stall và flush xử lý phụ thuộc dữ liệu và đổi hướng BEQ/JAL.
 - Pipeline sử dụng các module trong `rtl/common/` theo [đặc tả giao diện module](module_interface.md).
 
-### Cây thư mục pipeline
+### Đường dữ liệu và phản hồi
 
-```text
-rtl/pipeline/
-├── cpu_pipeline.v          — Vũ (ghép tổng)
-├── pipe_if_id.v            — Tùng
-├── pipe_id_ex.v            — Vũ
-├── pipeline_execute.v      — Hùng
-├── pipe_ex_mem.v           — Hùng
-├── pipe_mem_wb.v           — Vinh
-├── pipeline_writeback.v    — Vinh
-├── forwarding_unit.v      — Tùng (PR #23)
-├── load_use_stall_unit.v   — Tùng (PR #23)
-└── control_flush_unit.v    — Tùng (PR #23)
-
-tb/
-├── unit/
-│   ├── tb_pipe_if_id.v            — Tùng
-│   ├── tb_pipe_id_ex.v            — Vũ
-│   ├── tb_pipeline_execute.v      — Hùng
-│   ├── tb_pipe_ex_mem.v           — Hùng
-│   ├── tb_pipe_mem_wb.v           — Vinh
-│   ├── tb_pipeline_writeback.v    — Vinh
-│   ├── tb_forwarding_unit.v      — Tùng (PR #23)
-│   ├── tb_load_use_stall_unit.v   — Tùng (PR #23)
-│   └── tb_control_flush_unit.v    — Tùng (PR #23)
-└── integration/                   — Phú (xem docs/pipeline_testplan.md)
-    ├── tb_front_end_link.v, tb_back_end_link.v, tb_cpu_pipeline_basic.v
-    └── tb_cpu_pipeline_hazards.v  — Vũ (test ghép), rút gọn dùng programs/pipeline/hazard.hex
+```mermaid
+flowchart LR
+  F[IF] --> FD[IF/ID] --> D[ID] --> DE[ID/EX] --> E[EX] --> EM[EX/MEM] --> M[MEM] --> MW[MEM/WB] --> W[WB]
+  E -.->|redirect_E, target_E| F
+  W -.->|rd_W, write_data_W, wb_write_en| D
+  M -->|ALU hoặc PC + 4| FW[Forwarding]
+  W -->|write_data_W| FW
+  FW -->|Toán hạng| E
+  FW -->|Bypass WB| D
 ```
 
-Mỗi người viết module và kiểm thử đơn vị tương ứng theo bảng cổng bên dưới.
+Khi EX yêu cầu đổi hướng, IF lấy lệnh ở địa chỉ đích và hai thanh ghi IF/ID, ID/EX hủy lệnh sai đường. Khi ID cần ngay dữ liệu của lệnh LW ở EX, CPU giữ PC và IF/ID một chu kỳ, đồng thời chèn ô trống vào ID/EX.
 
 ## 2. Thanh ghi giữa các tầng
 
@@ -61,7 +43,7 @@ Mỗi người viết module và kiểm thử đơn vị tương ứng theo bả
 | `rd_D` | `rd_E` | 5 | Chỉ số thanh ghi đích |
 | `rs1_D`, `rs2_D` | `rs1_E`, `rs2_E` | 5 | Chỉ số hai nguồn để chọn forwarding |
 | `alu_src_D` | `alu_src_E` | 1 | Chọn toán hạng B của ALU (0 → rs2, 1 → immediate) |
-| `alu_ctrl_D` | `alu_ctrl_E` | 4 | Mã phép toán ALU theo V1 |
+| `alu_ctrl_D` | `alu_ctrl_E` | 4 | Mã phép toán ALU trong pipeline_execute |
 | `branch_D`, `jump_D` | `branch_E`, `jump_E` | 1 | Điều khiển BEQ và JAL |
 | `mem_read_D`, `mem_write_D`, `reg_write_D` | `mem_read_E`, `mem_write_E`, `reg_write_E` | 1 | Cho phép đọc bộ nhớ, ghi bộ nhớ, ghi thanh ghi |
 | `result_src_D` | `result_src_E` | 2 | Chọn nguồn ghi về ở WB |

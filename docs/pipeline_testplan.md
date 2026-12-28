@@ -1,28 +1,14 @@
 # Kế hoạch kiểm thử CPU RV32I 5 tầng pipeline
 
-Bản CPU tuần tự (V1) cùng các chương trình của nó được lưu ở tag `v1-single-cycle`. Mọi kiểm thử dưới đây chạy trên `rtl/common/` và `rtl/pipeline/`.
+Tài liệu mô tả đầu vào, kết quả mong đợi và cách đo hiệu năng của các bài kiểm thử tích hợp và hệ thống. Xem [hướng dẫn chạy](huong_dan_su_dung.md) và [cách đọc kết quả](../simulation/README.md).
 
-Nguyên tắc: ít testbench, mỗi testbench một mục tiêu rõ ràng, tự in **PASS/FAIL** bằng các phép so sánh đơn giản (giá trị thực tế `===` giá trị mong đợi), và vẫn ghi dạng sóng để xem bằng GTKWave.
-
-## Cách chạy
-
-```bash
-./simulation/run_pipeline.sh                      # cả 3 nhóm
-./simulation/run_pipeline.sh integration system   # một hoặc vài nhóm: unit | integration | system
-gtkwave simulation/vcd/tb_cpu_pipeline_basic.vcd  # mở dạng sóng
-```
-
-Trên Windows dùng `./simulation/run_pipeline.ps1` (tham số `-Groups`, `-IcarusBin`, `-IcarusLib`). Log nằm ở `simulation/logs/<tên>.log`, sóng ở `simulation/vcd/<tên>.vcd`. Các file `.out`, `.vcd`, `.log` không đưa vào git.
-
-Script báo **FAIL** khi biên dịch lỗi, `vvp` thoát khác 0, hoặc log có dòng `FAIL:` / `RESULT: FAIL`. Mỗi testbench integration và system in từng phép so (`... OK` hoặc `FAIL: ... mong đợi ...`) rồi một dòng `RESULT: PASS <tên> ...` hoặc `RESULT: FAIL <tên> <số lỗi>`. Cảnh báo `$readmemh ... Not enough words` (chương trình ngắn hơn 256 ô nhớ) và `VCD warning: array word ...` là bình thường.
-
-Kết quả lần chạy gần nhất (22/12/2026): 23 testbench (17 unit, 4 integration, 2 system), **23 PASS, 0 FAIL**.
+Bộ kiểm thử gồm 21 testbench (15 đơn vị, 4 tích hợp và 2 hệ thống).
 
 ## Các mức kiểm thử
 
 | Mức | Thư mục | Testbench | Nội dung |
 |---|---|---|---|
-| Đơn vị | `tb/unit/` | `tb_<module>.v` | Mỗi người kiểm module mình viết (giữ nguyên, không thuộc phạm vi tài liệu này). |
+| Đơn vị | `tb/unit/` | `tb_<module>.v` | Kiểm tra từng module độc lập. Một số bài cần đối chiếu dạng sóng. |
 | Tích hợp | `tb/integration/` | `tb_front_end_link`, `tb_back_end_link` | Nối một phần các tầng, **chưa có** forwarding, stall, flush: luồng điều khiển và luồng dữ liệu. |
 | Tích hợp | `tb/integration/` | `tb_cpu_pipeline_basic`, `tb_cpu_pipeline_hazards` | Chạy trên `cpu_pipeline` thật: pipeline chạy chồng lấp khi không có hazard; forwarding, stall, flush khi có hazard. |
 | Hệ thống | `tb/system/` | `tb_cpu_pipeline_all_instr`, `tb_cpu_pipeline_fibonacci` | Chạy chương trình hoàn chỉnh tới lệnh `halt`, so thanh ghi và RAM với kết quả đúng ISA. |
@@ -127,12 +113,7 @@ Phân tích chu kỳ theo công thức (chu kỳ mất = lấp đầy + flush + 
 - **Stall** chỉ xảy ra với load-use (1 lần ở `hazard`), mỗi lần 1 chu kỳ. Các trường hợp đọc ngay sau lệnh ghi khác đều được forwarding giải quyết mà không mất chu kỳ nào.
 - **Speedup lý thuyết 2,7–3,8** so với single-cycle, chưa tới 5 vì ba chi phí trên. Đây là con số lý tưởng: thực tế các tầng không trễ bằng nhau (chu kỳ pipeline bằng tầng chậm nhất) và thanh ghi pipeline thêm độ trễ, nên speedup thật thấp hơn.
 
-## Đọc dạng sóng `tb_cpu_pipeline_basic` bằng GTKWave
-
-```bash
-./simulation/run_pipeline.sh integration
-gtkwave simulation/vcd/tb_cpu_pipeline_basic.vcd
-```
+## Đối chiếu từng chu kỳ của `tb_cpu_pipeline_basic`
 
 Kéo các tín hiệu (trong `tb_cpu_pipeline_basic` → `dut`): `clk`, `rst`, `pc_F`, `instr_F`, `valid_D`, `rd_D`, `valid_E`, `rd_E`, `valid_M`, `rd_M`, `valid_W`, `rd_W`, `wb_write_en`, `stall_F`, `flush_D`, `flush_E`, `u_rf.registers[1..6]`; và `perf.chu_ky`, `perf.lenh`. Đặt `pc_F` hiển thị hex, `rd_*` và thanh ghi hiển thị decimal.
 
@@ -162,7 +143,7 @@ Có thể xem tương tự `tb_cpu_pipeline_hazards.vcd`: `stall_F` lên 1 một
 
 ## Lưu ý về thiết kế
 
-- `pipeline_execute.v` tự cài ALU riêng, không dùng `rtl/common/alu.v` và `mux2_1.v`; lỗi trong hai module này không ảnh hưởng CPU pipeline.
+- `tb_pipeline_execute.v` kiểm thử khối EX, nơi thực hiện phép toán ALU và chọn toán hạng.
 - `hazard.hex` chỉ giữ các trường hợp tiêu biểu nên không còn trường hợp riêng cho đọc cách 3 lệnh (forwarding WB → ID). Đường này được kiểm riêng ở `tb_forwarding_unit`.
 - Một số đường trong `forwarding_unit` không bao giờ dùng tới trong CPU ghép, chỉ `tb_forwarding_unit` kiểm được: chuyển tiếp PC + 4 của JAL (2 lệnh sau JAL luôn bị flush) và chặn chuyển tiếp LW từ MEM (load-use stall đã đợi trước).
 - Khi thêm cổng mới vào một module, biên dịch với `iverilog -Wportbind` để tìm testbench quên nối: cổng vào bị hở mang giá trị `z` và có thể chạy "đúng" một cách tình cờ.
